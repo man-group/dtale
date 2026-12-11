@@ -59,6 +59,22 @@ def test_initialize_process_props():
 
 
 @pytest.mark.unit
+def test_build_secret_key():
+    from dtale.app import build_secret_key
+
+    key = build_secret_key()
+    assert len(key) == 64
+    int(key, 16)  # hex digits only
+    assert len({build_secret_key() for _ in range(100)}) == 100
+
+    with mock.patch(
+        "dtale.app.os.urandom", mock.Mock(return_value=b"\x01" * 32)
+    ) as urandom:
+        assert build_secret_key() == "01" * 32
+        urandom.assert_called_once_with(32)
+
+
+@pytest.mark.unit
 def test_find_free_port():
     from dtale.app import find_free_port
 
