@@ -263,7 +263,7 @@ python: &python
           path: /tmp/circleci-artifacts
       - store_artifacts:
           path: /tmp/circleci-test-results
-version: 2
+version: 2.1
 jobs:
   build_JS:
     working_directory: /mnt/ramdisk
@@ -334,7 +334,6 @@ jobs:
       <<: *python_variables
     <<: *python
 workflows:
-  version: 2
   build_all:
     jobs:
       - build_JS
