@@ -29,7 +29,7 @@
   "private": true,
   "license": "SEE LICENSE IN proprietary",
   "devDependencies": {
-    "@babel/core": "7.29.0",
+    "@babel/core": "7.29.19",
     "@babel/eslint-parser": "7.28.6",
     "@babel/eslint-plugin": "7.27.1",
     "@babel/helper-remap-async-to-generator": "7.27.1",
@@ -138,7 +138,7 @@
     "es6-promise": "4.2.8",
     "highlight.js": "11.11.1",
     "i18next": "25.8.18",
-    "immutable": "5.1.5",
+    "immutable": "5.2.1",
     "moment": "2.30.1",
     "ntee": "2.0.0",
     "numeral": "2.0.6",
@@ -175,7 +175,7 @@
   },
   "resolutions": {
     "@babel/plugin-transform-modules-systemjs": "7.29.4",
-    "@babel/traverse": "7.28.6",
+    "@babel/traverse": "7.29.0",
     "braces": "3.0.3",
     "d3-color": "3.1.0",
     "fast-uri": "3.1.2",
