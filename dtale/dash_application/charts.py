@@ -3309,12 +3309,13 @@ def build_mapbox(inputs, raw_data, layout):
         )
         code += agg_code
 
+    # plotly 7 removed the mapbox traces in favor of scattermap (MapLibre)
+    scatter_map = getattr(go, "Scattermap", None)
     mapbox_layout = {"style": props.mapbox_style}
     mapbox_token = get_mapbox_token()
-    if mapbox_token is not None:
+    if mapbox_token is not None and scatter_map is None:
         mapbox_layout["accesstoken"] = mapbox_token
-    if len(mapbox_layout):
-        layout["mapbox"] = mapbox_layout
+    layout["map" if scatter_map is not None else "mapbox"] = mapbox_layout
 
     chart_kwargs = dict(
         lon=data[props.lon],
@@ -3349,7 +3350,9 @@ def build_mapbox(inputs, raw_data, layout):
             ")"
         ).format(map_val=props.map_val, colorscale=pp.pformat(colorscale))
         code_kwargs.append("text=chart_data['{map_val}']".format(map_val=props.map_val))
-    figure_cfg = dict(data=[go.Scattermapbox(**chart_kwargs)], layout=layout)
+    figure_cfg = dict(
+        data=[(scatter_map or go.Scattermapbox)(**chart_kwargs)], layout=layout
+    )
 
     code.append(
         (
