@@ -2,14 +2,17 @@
 import random
 import six
 import string
-import strsimpy
 import time
 import unicodedata
 
 import numpy as np
 import pandas as pd
 from scipy.stats import mstats
+from strsimpy.damerau import Damerau
+from strsimpy.jaccard import Jaccard
 from strsimpy.jaro_winkler import JaroWinkler
+from strsimpy.levenshtein import Levenshtein
+from strsimpy.normalized_levenshtein import NormalizedLevenshtein
 
 import dtale.global_state as global_state
 import dtale.pandas_util as pandas_util
@@ -935,17 +938,17 @@ class SimilarityColumnBuilder(object):
         normalized = self.cfg.get("normalized", False)
         if algo == "levenshtein":
             if normalized:
-                similarity = strsimpy.normalized_levenshtein.NormalizedLevenshtein()
+                similarity = NormalizedLevenshtein()
             else:
-                similarity = strsimpy.levenshtein.Levenshtein()
+                similarity = Levenshtein()
         elif algo == "damerau-leveneshtein":
-            similarity = strsimpy.damerau.Damerau()
+            similarity = Damerau()
             if normalized:
                 similarity = SimilarityNormalizeWrapper(similarity)
         elif algo == "jaro-winkler":
             similarity = JaroWinkler()
         elif algo == "jaccard":
-            similarity = strsimpy.jaccard.Jaccard(int(self.cfg.get("k", 3)))
+            similarity = Jaccard(int(self.cfg.get("k", 3)))
             if normalized:
                 similarity = SimilarityNormalizeWrapper(similarity)
         distances = apply(
