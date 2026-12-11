@@ -3357,11 +3357,12 @@ def build_mapbox(inputs, raw_data, layout):
     code.append(
         (
             "\nimport plotly.graph_objs as go\n\n"
-            "chart = go.Scattergeo(\n"
+            "chart = go.{trace}(\n"
             "{code_kwargs}\n"
             ")\n"
             "figure = go.Figure(data=[chart], layout=go.{layout})"
         ).format(
+            trace="Scattermap" if scatter_map is not None else "Scattermapbox",
             code_kwargs=",\n".join(map(lambda ck: "\t{}".format(ck), code_kwargs)),
             layout=pp.pformat(layout),
         )
