@@ -28,8 +28,12 @@ numeral.nullFormat('');
 const startswithOne = (value: string, values: string[]): boolean =>
   values.find((s) => value.startsWith(s)) !== undefined;
 export const isStringCol = (dtype?: string): boolean =>
-  startswithOne((dtype ?? '').toLowerCase(), ['string', 'object', 'unicode']);
-export const isIntCol = (dtype?: string): boolean => startswithOne((dtype ?? '').toLowerCase(), ['int', 'uint']);
+  startswithOne((dtype ?? '').toLowerCase(), ['string', 'large_string', 'object', 'unicode']);
+export const isIntCol = (dtype?: string): boolean => {
+  const type = (dtype ?? '').toLowerCase();
+  // interval also starts with int, but its values are not numbers
+  return startswithOne(type, ['int', 'uint']) && !type.startsWith('interval');
+};
 export const isFloatCol = (dtype?: string): boolean => {
   const type = (dtype ?? '').toLowerCase();
   return type.startsWith('float') || type === 'double[pyarrow]';

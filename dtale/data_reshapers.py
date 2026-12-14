@@ -5,7 +5,7 @@ from scipy import stats
 import dtale.global_state as global_state
 import dtale.pandas_util as pandas_util
 from dtale.query import run_query
-from dtale.utils import make_list
+from dtale.utils import make_list, normalize_freq
 
 
 def flatten_columns(df, columns=None):
@@ -306,7 +306,7 @@ class ResampleBuilder(object):
         t_data = data.set_index(index)
         if columns is not None:
             t_data = t_data[columns]
-        t_data = getattr(t_data.resample(freq), agg)()
+        t_data = getattr(t_data.resample(normalize_freq(freq)), agg)()
         if not columns or len(columns) > 1:
             t_data.columns = flatten_columns(t_data)
         t_data.index.name = "{}_{}".format(index, freq)
@@ -318,6 +318,7 @@ class ResampleBuilder(object):
             self.cfg.get(p) for p in ["index", "columns", "freq", "agg"]
         )
         code = []
+        freq = normalize_freq(freq)
         if columns is not None:
             code.append(
                 "df = df.set_index('{}')['{}'].resample('{}').{}()".format(

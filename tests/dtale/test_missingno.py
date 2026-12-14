@@ -64,6 +64,36 @@ def test_matrix_w_default_frequency():
 
 
 @pytest.mark.skipif(sys.version_info >= (3, 10), reason="requires python 3.9 or lower")
+def test_matrix_w_repeated_dates_and_frequency():
+    # missingno fails with an unhelpful message when several rows share a date
+    df = pd.DataFrame(
+        {
+            "value": [1, None, 3, 4],
+            "date": pd.to_datetime(
+                ["2020-01-01", "2020-01-01", "2020-01-02", "2020-01-03"]
+            ),
+        }
+    )
+    with build_app(url=URL).test_client() as c:
+        build_data_inst({c.port: df})
+
+        resp = c.get(
+            "/dtale/missingno/matrix/{}".format(c.port),
+            query_string={"date_index": "date", "freq": "D"},
+        )
+        assert resp.content_type != "image/png"
+        error = resp.get_json()["error"]
+        assert "unique dates" in error and "'date'" in error and "1 repeated" in error
+
+        # without a frequency repeated dates are fine
+        resp = c.get(
+            "/dtale/missingno/matrix/{}".format(c.port),
+            query_string={"date_index": "date"},
+        )
+        assert resp.content_type == "image/png"
+
+
+@pytest.mark.skipif(sys.version_info >= (3, 10), reason="requires python 3.9 or lower")
 def test_matrix_w_arrow_date_index():
     pytest.importorskip("pyarrow")
     if not hasattr(pd, "ArrowDtype"):

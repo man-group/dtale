@@ -316,6 +316,33 @@ def test_resample(unittest, client):
 
 
 @pytest.mark.unit
+def test_resample_w_renamed_alias(unittest, client):
+    from dtale.views import format_data
+
+    # "M" was renamed to "ME" in pandas 2.2 and the old name was removed in pandas 3
+    rng = pd.date_range("2000-01-01", "2000-04-30", freq="D")
+    df, _ = format_data(pd.DataFrame({"col1": np.arange(len(rng))}, index=rng))
+    global_state.clear_store()
+    build_data(client.port, df)
+
+    reshape_cfg = dict(index="index", columns=["col1"], freq="M", agg="sum")
+    resp = client.get(
+        "/dtale/reshape/{}".format(client.port),
+        query_string=dict(output="new", type="resample", cfg=json.dumps(reshape_cfg)),
+    )
+    response_data = json.loads(resp.data)
+    assert "error" not in response_data
+    new_key = str(client.port + 1)
+    assert response_data["data_id"] == new_key
+    # the column keeps the frequency the user typed
+    unittest.assertEqual(
+        [d["name"] for d in global_state.get_dtypes(new_key)], ["index_M", "col1"]
+    )
+    assert len(global_state.get_data(new_key)) == 4
+    client.get("/dtale/cleanup-datasets", query_string=dict(dataIds=new_key))
+
+
+@pytest.mark.unit
 def test_aggregate_no_index(unittest, client):
     from dtale.views import format_data
 
