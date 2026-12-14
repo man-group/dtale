@@ -46,10 +46,7 @@ export type DuplicatesShowConfig = BaseDuplicatesConfig<DuplicatesConfigType.SHO
 
 /** Type definition encompassing all full duplicate configurations */
 export type DuplicatesConfigs =
-  | DuplicatesColumnNamesConfig
-  | DuplicatesColumnsConfig
-  | DuplicatesRowsConfig
-  | DuplicatesShowConfig;
+  DuplicatesColumnNamesConfig | DuplicatesColumnsConfig | DuplicatesRowsConfig | DuplicatesShowConfig;
 
 /** Action types available for duplicate checks */
 export enum DuplicatesActionType {
