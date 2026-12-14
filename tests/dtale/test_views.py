@@ -557,6 +557,29 @@ def test_processes(test_data, unittest):
 
 
 @pytest.mark.unit
+def test_processes_skips_instances_without_data(test_data):
+    global_state.clear_store()
+    from dtale.views import build_dtypes_state
+
+    now = pd.Timestamp("20180430 12:36:44").tz_localize("US/Eastern")
+
+    with app.test_client() as c:
+        build_data_inst({c.port: test_data})
+        build_dtypes({c.port: build_dtypes_state(test_data)})
+        global_state.set_metadata(c.port, dict(start=now))
+        # an interrupted upload leaves behind an instance that never received any data
+        global_state.new_data_inst(str(c.port + 1))
+        assert global_state.get_data(str(c.port + 1)) is None
+
+        response = c.get("/dtale/processes")
+        response_data = response.get_json()
+        assert "error" not in response_data
+        assert [p["data_id"] for p in response_data["data"]] == [str(c.port)]
+
+    global_state.clear_store()
+
+
+@pytest.mark.unit
 def test_update_settings(test_data, unittest):
     settings = json.dumps(dict(locked=["a", "b"]))
 

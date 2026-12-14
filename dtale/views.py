@@ -1582,6 +1582,9 @@ def get_processes():
 
     def _load_process(data_id):
         data = global_state.get_data(data_id)
+        if data is None:
+            # an interrupted upload leaves an instance without data, which should not break the list
+            return None
         dtypes = global_state.get_dtypes(data_id)
         mdata = global_state.get_metadata(data_id)
         return dict(
@@ -1601,7 +1604,11 @@ def get_processes():
         )
 
     processes = sorted(
-        [_load_process(data_id) for data_id in global_state.keys()],
+        [
+            process
+            for process in (_load_process(data_id) for data_id in global_state.keys())
+            if process is not None
+        ],
         key=lambda p: p["ts"],
     )
     return jsonify(dict(data=processes, success=True))
