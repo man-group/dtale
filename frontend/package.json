@@ -129,7 +129,7 @@
     "babel-polyfill": "6.26.0",
     "bootstrap": "5.3.9",
     "chart.js": "4.6.3",
-    "chartjs-plugin-zoom": "2.2.0",
+    "chartjs-plugin-zoom": "3.0.2",
     "chroma-js": "3.3.0",
     "create-react-class": "15.7.0",
     "currency-symbol-map": "5.1.0",

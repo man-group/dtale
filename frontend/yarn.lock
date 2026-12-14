@@ -2133,10 +2133,6 @@
     "@types/minimatch" "*"
     "@types/node" "*"
 
-"@types/hammerjs@^2.0.45":
-  version "2.0.46"
-  resolved "https://registry.yarnpkg.com/@types/hammerjs/-/hammerjs-2.0.46.tgz#381daaca1360ff8a7c8dff63f32e69745b9fb1e1"
-
 "@types/hast@^3.0.0":
   version "3.0.4"
   resolved "https://registry.yarnpkg.com/@types/hast/-/hast-3.0.4.tgz#1d6b39993b82cea6ad783945b0508c25903e15aa"
@@ -3395,12 +3391,10 @@ chart.js@4.6.3:
   dependencies:
     "@kurkle/color" "^0.6.6"
 
-chartjs-plugin-zoom@2.2.0:
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/chartjs-plugin-zoom/-/chartjs-plugin-zoom-2.2.0.tgz#79928acf2d22bd60b5442e0ef73139b261c65d19"
-  dependencies:
-    "@types/hammerjs" "^2.0.45"
-    hammerjs "^2.0.8"
+chartjs-plugin-zoom@3.0.2:
+  version "3.0.2"
+  resolved "https://registry.yarnpkg.com/chartjs-plugin-zoom/-/chartjs-plugin-zoom-3.0.2.tgz#5638232a85c72cb7674ab9626d733df49ff3fc04"
+  integrity sha1-VjgjKoXHLLdnSrlibXM99J/z/AQ=
 
 chokidar@^3.3.0:
   version "3.6.0"
@@ -4801,10 +4795,6 @@ gopd@^1.0.1, gopd@^1.2.0:
 graceful-fs@^4.1.2, graceful-fs@^4.1.6, graceful-fs@^4.2.0, graceful-fs@^4.2.11, graceful-fs@^4.2.4:
   version "4.2.11"
   resolved "https://registry.yarnpkg.com/graceful-fs/-/graceful-fs-4.2.11.tgz#4183e4e8bf08bb6e05bbb2f7d2e0c8f712ca40e3"
-
-hammerjs@^2.0.8:
-  version "2.0.8"
-  resolved "https://registry.yarnpkg.com/hammerjs/-/hammerjs-2.0.8.tgz#04ef77862cff2bb79d30f7692095930222bf60f1"
 
 handlebars@4.7.10, handlebars@^4.7.10:
   version "4.7.10"
