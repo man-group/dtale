@@ -26,7 +26,7 @@ import {
   Tooltip,
   TooltipItem,
 } from 'chart.js';
-import Zoom from 'chartjs-plugin-zoom';
+import { default as Zoom } from 'chartjs-plugin-zoom';
 import chroma from 'chroma-js';
 import moment from 'moment';
 import Plotly from 'plotly.js-geo-dist-min';
