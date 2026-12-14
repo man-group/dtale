@@ -148,7 +148,7 @@ def test_format_grid(unittest):
             "results": [{"a": 1, "c": 3.5, "b": "foo", "d": "2019-01-01"}],
             "columns": [
                 {"dtype": "int64", "name": "a"},
-                {"dtype": "str" if is_pandas3() else "string", "name": "b"},
+                {"dtype": "string", "name": "b"},
                 {"dtype": "float64", "name": "c"},
                 {
                     "dtype": "datetime64[{}]".format("us" if is_pandas3() else "ns"),
@@ -184,6 +184,63 @@ def test_classify_type():
     assert utils.classify_type("timestamp") == "D"
     assert utils.classify_type("timedelta") == "TD"
     assert utils.classify_type("foo") == "S"
+
+
+@pytest.mark.unit
+def test_find_dtype():
+    assert utils.find_dtype(pd.Series([1, 2])) == "int64"
+    assert utils.find_dtype(pd.Series([1.5, 2.5])) == "float64"
+    assert utils.find_dtype(pd.Series(["a", "b"], dtype=object)) == "string"
+
+    # pandas 3 defaults to a NaN-backed string dtype that pandas itself names "str"
+    try:
+        str_dtype = pd.StringDtype(na_value=np.nan)
+    except (AttributeError, TypeError):
+        # pandas before 1.0 has no StringDtype, and before 2.3 it cannot be NaN-backed
+        pytest.skip("requires pandas 2.3 or higher")
+    series = pd.Series(["a", "b"], dtype=str_dtype)
+    assert series.dtype.name == "str"
+    assert utils.find_dtype(series) == "string"
+    assert utils.classify_type(utils.find_dtype(series)) == "S"
+
+
+@pytest.mark.unit
+def test_normalize_freq():
+    # pandas 2.2 renamed several offset aliases and pandas 3 removed the old names
+    with mock.patch("dtale.pandas_util.check_pandas_version", return_value=True):
+        for old, new in [
+            ("M", "ME"),
+            ("Q", "QE"),
+            ("BQ", "BQE"),
+            ("Y", "YE"),
+            ("BH", "bh"),
+            ("H", "h"),
+            ("T", "min"),
+            ("2M", "2ME"),
+            ("Q-JAN", "QE-JAN"),
+        ]:
+            assert utils.normalize_freq(old) == new
+        # aliases that were not renamed, and the new names themselves, are left alone
+        for same in ["B", "D", "W", "W-MON", "MS", "QS", "YS", "ME", "h", "ms"]:
+            assert utils.normalize_freq(same) == same
+        assert utils.normalize_freq(None) is None
+        assert utils.normalize_freq("") == ""
+
+    with mock.patch("dtale.pandas_util.check_pandas_version", return_value=False):
+        assert utils.normalize_freq("M") == "M"
+        assert utils.normalize_freq("BQ") == "BQ"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "freq",
+    ["B", "C", "D", "W", "M", "SM", "BM", "CBM", "MS", "SMS", "BMS", "CBMS"]
+    + ["Q", "BQ", "QS", "BQS", "Y", "BY", "YS", "BYS", "BH", "H", "T", "S", "L"]
+    + ["U", "N"],
+)
+def test_normalize_freq_is_valid_for_installed_pandas(freq):
+    # every frequency offered by the missing analysis panel must parse with this pandas version
+    pd.tseries.frequencies.to_offset(utils.normalize_freq(freq))
 
 
 @pytest.mark.unit

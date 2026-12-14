@@ -437,9 +437,7 @@ def test_get_scatter(unittest, rolling_data):
         params["dummyCols"] = json.dumps(["baz"])
         response = c.get("/dtale/scatter/{}".format(c.port), query_string=params)
         response_data = response.get_json()
-        expected_data = ([1] if pandas_util.is_pandas2() else ["1"]) * len(
-            response_data["data"]["all"]["baz_baz"]
-        )
+        expected_data = [1] * len(response_data["data"]["all"]["baz_baz"])
         unittest.assertEqual(response_data["data"]["all"]["baz_baz"], expected_data)
 
     df, _ = views.format_data(rolling_data)

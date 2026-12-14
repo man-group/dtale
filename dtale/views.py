@@ -100,6 +100,7 @@ from dtale.utils import (
     jsonify_error,
     read_file,
     make_list,
+    normalize_freq,
     optimize_df,
     option,
     retrieve_grid_params,
@@ -4266,17 +4267,24 @@ def build_missingno_chart(chart_type, data_id):
     df = global_state.get_data(data_id)
     if chart_type == "matrix":
         date_index = get_str_arg(request, "date_index")
-        freq = get_str_arg(request, "freq")
+        freq = normalize_freq(get_str_arg(request, "freq"))
         if date_index:
             df = df.set_index(date_index)
+            if (
+                not isinstance(df.index, (pd.DatetimeIndex, pd.PeriodIndex))
+                and classify_type(str(df.index.dtype)) == "D"
+            ):
+                # missingno only accepts these index types, and Arrow-backed timestamps are neither
+                df.index = pd.DatetimeIndex(df.index)
         missing_percent = df.isnull().mean() * 100
         labels = [
             "{} ({:.1f}% missing)".format(column, percent)
             for column, percent in missing_percent.items()
         ]
-        figure = msno.matrix(
-            df.set_axis(labels, axis=1), freq=freq if date_index else None
-        )
+        # set_axis modifies in place by default before pandas 1.0, so relabel a shallow copy
+        labelled = df.copy(deep=False)
+        labelled.columns = labels
+        figure = msno.matrix(labelled, freq=freq if date_index else None)
     elif chart_type == "bar":
         figure = msno.bar(df)
     elif chart_type == "heatmap":
