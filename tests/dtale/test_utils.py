@@ -184,6 +184,10 @@ def test_classify_type():
     assert utils.classify_type("timestamp") == "D"
     assert utils.classify_type("timedelta") == "TD"
     assert utils.classify_type("foo") == "S"
+    # interval starts with int but is not numeric
+    assert utils.classify_type("interval[int64, right]") == "S"
+    assert utils.classify_type("int64") == "I"
+    assert utils.classify_type("uint8") == "I"
 
 
 @pytest.mark.unit

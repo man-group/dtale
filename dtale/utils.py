@@ -439,7 +439,10 @@ def classify_type(type_name):
         return "B"
     if lower_type_name.startswith("float") or lower_type_name == "double[pyarrow]":
         return "F"
-    if lower_type_name.startswith(("int", "uint")):
+    # "interval" also starts with "int" but its values are not numbers
+    if lower_type_name.startswith(("int", "uint")) and not lower_type_name.startswith(
+        "interval"
+    ):
         return "I"
     if any([t for t in ["timestamp", "datetime"] if lower_type_name.startswith(t)]):
         return "D"

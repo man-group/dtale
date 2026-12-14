@@ -3608,6 +3608,18 @@ def test_build_dtypes_state(test_data):
 
 
 @pytest.mark.unit
+def test_build_dtypes_state_w_interval():
+    import dtale.views as views
+
+    # interval columns were classified as integers and failed when computing their statistics
+    data = pd.DataFrame({"bins": pd.interval_range(0, 3), "val": [1, 2, 3]})
+    state = {s["name"]: s for s in views.build_dtypes_state(data)}
+    assert state["bins"]["dtype"].startswith("interval")
+    assert "min" not in state["bins"]
+    assert state["val"]["min"] == 1
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("dtype", "values"),
     [

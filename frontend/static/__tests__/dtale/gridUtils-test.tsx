@@ -14,6 +14,9 @@ describe('gridUtils tests', () => {
     ['double[pyarrow]', gu.ColumnType.FLOAT],
     ['uint64[pyarrow]', gu.ColumnType.INT],
     ['string[pyarrow]', gu.ColumnType.STRING],
+    ['large_string[pyarrow]', gu.ColumnType.STRING],
+    ['int64', gu.ColumnType.INT],
+    ['interval[int64, right]', gu.ColumnType.UNKNOWN],
   ])('classifies %s as %s', (dtype, type) => {
     expect(gu.findColType(dtype)).toBe(type);
   });

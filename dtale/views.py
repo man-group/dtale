@@ -4276,6 +4276,14 @@ def build_missingno_chart(chart_type, data_id):
             ):
                 # missingno only accepts these index types, and Arrow-backed timestamps are neither
                 df.index = pd.DatetimeIndex(df.index)
+            if freq and df.index.has_duplicates:
+                # missingno looks up each tick by date and fails when a date matches several rows
+                raise ValueError(
+                    "A frequency needs unique dates, but '{}' has {} repeated values. "
+                    "Remove the frequency or choose a date column without repeats.".format(
+                        date_index, int(df.index.duplicated().sum())
+                    )
+                )
         missing_percent = df.isnull().mean() * 100
         labels = [
             "{} ({:.1f}% missing)".format(column, percent)
