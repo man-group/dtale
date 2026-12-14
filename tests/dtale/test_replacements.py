@@ -241,7 +241,7 @@ def test_view(unittest):
         dtypes = global_state.get_dtypes(c.port)
         assert dtypes[-1]["name"] == "e2"
         if is_pandas3():
-            assert dtypes[-1]["dtype"] == "str"
+            assert dtypes[-1]["dtype"] == "string"
         else:
             assert dtypes[-1]["dtype"] == "string" if PY3 else "mixed"
         assert not dtypes[-1]["hasMissing"]

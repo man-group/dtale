@@ -201,6 +201,18 @@ def test_string():
 
 
 @pytest.mark.unit
+def test_string_w_missing_values():
+    # pandas 3 keeps missing values as NaN through astype("str"), which used to break the join
+    df = pd.DataFrame({"a": ["x", np.nan], "b": [1.5, np.nan]})
+    data_id, column_type = "1", "string"
+    build_data_inst({data_id: df})
+
+    cfg = {"cols": ["a", "b"], "joinChar": "-"}
+    builder = ColumnBuilder(data_id, column_type, "Col1", cfg)
+    verify_builder(builder, lambda col: list(col.values) == ["x-1.5", "nan-nan"])
+
+
+@pytest.mark.unit
 def test_similarity():
     df = pd.DataFrame(dict(a=["a", "b", "c"], b=["d", "d", "d"]))
     data_id, column_type = "1", "similarity"

@@ -126,17 +126,16 @@ class StringColumnBuilder(object):
     def build_column(self, data):
         cols, join_char = (self.cfg.get(p) for p in ["cols", "joinChar"])
         return pd.Series(
-            data[cols].astype("str").agg(join_char.join, axis=1),
+            # pandas 3 leaves missing values as NaN here, where older versions made them the text "nan"
+            data[cols].astype("str").fillna("nan").agg(join_char.join, axis=1),
             index=data.index,
             name=self.name,
         )
 
     def build_code(self):
         cols, join_char = (self.cfg.get(p) for p in ["cols", "joinChar"])
-        data_str = (
-            "data[['{cols}']].astype('str').agg('{join_char}'.join, axis=1)".format(
-                cols="', '".join(cols), join_char=join_char
-            )
+        data_str = "data[['{cols}']].astype('str').fillna('nan').agg('{join_char}'.join, axis=1)".format(
+            cols="', '".join(cols), join_char=join_char
         )
         return (
             "df.loc[:, '{name}'] = pd.Series({data_str}, index=df.index, name='{name}')"

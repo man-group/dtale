@@ -388,13 +388,20 @@ def test_startup(unittest):
 
         unittest.assertEqual(
             {
+                "coord": None,
                 "dtype": "uint8",
                 "hasMissing": 0,
                 "hasOutliers": 0,
                 "index": 3,
+                "kurt": -1.2,
+                "lowVariance": False,
+                "max": 5,
+                "min": 1,
                 "name": "unsigned_int",
+                "skew": 0.0,
                 "unique_ct": 5,
                 "visible": True,
+                "outlierRange": {"lower": -1.0, "upper": 7.0},
             },
             global_state.get_dtypes(instance._data_id)[-1],
         )
@@ -1212,7 +1219,7 @@ def test_build_column_bins():
         ]
         assert global_state.get_dtypes(c.port)[-1]["name"] == "cut2"
         assert (
-            global_state.get_dtypes(c.port)[-1]["dtype"] == "str"
+            global_state.get_dtypes(c.port)[-1]["dtype"] == "string"
             if pandas_util.is_pandas3()
             else "string"
         )
@@ -1232,7 +1239,7 @@ def test_build_column_bins():
         assert global_state.get_data(c.port)["qcut"].values[0] is not None
         assert global_state.get_dtypes(c.port)[-1]["name"] == "qcut"
         assert (
-            global_state.get_dtypes(c.port)[-1]["dtype"] == "str"
+            global_state.get_dtypes(c.port)[-1]["dtype"] == "string"
             if pandas_util.is_pandas3()
             else "string"
         )
@@ -1257,7 +1264,7 @@ def test_build_column_bins():
         ]
         assert global_state.get_dtypes(c.port)[-1]["name"] == "qcut2"
         assert (
-            global_state.get_dtypes(c.port)[-1]["dtype"] == "str"
+            global_state.get_dtypes(c.port)[-1]["dtype"] == "string"
             if pandas_util.is_pandas3()
             else "string"
         )
@@ -1712,7 +1719,7 @@ def test_get_data(unittest, test_data):
                     coord=None,
                 ),
                 dict(
-                    dtype="str" if pandas_util.is_pandas3() else "string",
+                    dtype="string",
                     name="baz",
                     index=4,
                     visible=True,

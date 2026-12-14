@@ -3,6 +3,7 @@ from __future__ import division
 import decimal
 import json
 import os
+import re
 import socket
 import sys
 import time
@@ -447,6 +448,47 @@ def classify_type(type_name):
     return "S"
 
 
+# pandas 2.2 renamed these offset aliases and pandas 3 removed the old names
+FREQ_ALIAS_RENAMES = {
+    "M": "ME",
+    "SM": "SME",
+    "BM": "BME",
+    "CBM": "CBME",
+    "Q": "QE",
+    "BQ": "BQE",
+    "Y": "YE",
+    "A": "YE",
+    "BY": "BYE",
+    "BA": "BYE",
+    "H": "h",
+    "BH": "bh",
+    "T": "min",
+    "S": "s",
+    "L": "ms",
+    "U": "us",
+    "N": "ns",
+}
+
+
+def normalize_freq(freq):
+    """
+    Translate a pandas offset alias to the name the installed version of pandas expects. pandas 2.2 renamed several
+    aliases ("M" to "ME", "Q" to "QE", "H" to "h" and so on) and pandas 3 removed the old names.
+
+    :param freq: offset alias, optionally with a multiple and an anchor (for example "2M" or "Q-JAN")
+    :type freq: str
+    :return: the alias to use with the installed version of pandas
+    :rtype: str
+    """
+    if not freq or not pandas_util.check_pandas_version("2.2.0"):
+        return freq
+    match = re.match(r"^(\d*)([A-Za-z]+)(-.+)?$", freq)
+    if not match:
+        return freq
+    multiple, base, anchor = match.groups()
+    return "{}{}{}".format(multiple, FREQ_ALIAS_RENAMES.get(base, base), anchor or "")
+
+
 def retrieve_grid_params(req, props=None):
     """
     Pull out grid parameters from :attr:`flask:flask.request` arguments and return as a `dict`
@@ -500,8 +542,10 @@ def find_dtype(s):
     """
     if s.dtype.name == "object":
         return pd.api.types.infer_dtype(s, skipna=True)
-    else:
-        return s.dtype.name
+    if s.dtype.name == "str":
+        # pandas 3's default string dtype, reported the same way as strings held in an object column
+        return "string"
+    return s.dtype.name
 
 
 def get_dtypes(df):
