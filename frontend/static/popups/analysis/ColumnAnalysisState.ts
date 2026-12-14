@@ -76,10 +76,7 @@ export interface FrequencyGridData extends FetchedChartData<AnalysisType.FREQUEN
 
 /** Properties for column analysis charts using chart.js */
 export type ChartJSAnalysisCharts =
-  | HistogramChartData
-  | CategoryChartData
-  | ValueCountChartData
-  | WordValueCountChartData;
+  HistogramChartData | CategoryChartData | ValueCountChartData | WordValueCountChartData;
 
 /** Properties for column analysis charts using plotly */
 export type PlotlyAnalysisCharts = GeolocationChartData | QQChartData;

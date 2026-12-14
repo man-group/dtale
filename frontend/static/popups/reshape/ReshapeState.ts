@@ -59,11 +59,7 @@ export interface ReshapeTransposeConfig {
 
 /** Data reshaping configurations */
 export type ReshapeConfigTypes =
-  | ReshapeAggregateConfig
-  | ReshapePivotConfig
-  | ReshapeTransposeConfig
-  | ReshapeTransposeConfig
-  | ReshapeResampleConfig;
+  ReshapeAggregateConfig | ReshapePivotConfig | ReshapeTransposeConfig | ReshapeTransposeConfig | ReshapeResampleConfig;
 
 /** Base properties for reshaping data */
 export interface BaseFullReshapeConfig<T extends ReshapeType, S extends ReshapeConfigTypes> {
@@ -86,10 +82,7 @@ export type FullResampleReshapeConfig = BaseFullReshapeConfig<typeof ReshapeType
 
 /** Different types of full properties for reshaping data */
 export type ReshapeConfigs =
-  | FullAggregateReshapeConfig
-  | FullPivotReshapeConfig
-  | FullTransposeReshapeConfig
-  | FullResampleReshapeConfig;
+  FullAggregateReshapeConfig | FullPivotReshapeConfig | FullTransposeReshapeConfig | FullResampleReshapeConfig;
 
 /** Column creation updatable properties */
 export interface ReshapeUpdateState {

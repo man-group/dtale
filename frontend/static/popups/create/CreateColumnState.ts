@@ -148,12 +148,7 @@ type RandomFloatConfig = BaseRandomConfig<typeof RandomType.FLOAT> & BaseRandomN
 
 /** Different random column configurations */
 export type RandomConfigs =
-  | RandomStringConfig
-  | RandomChoiceConfig
-  | RandomBoolConfig
-  | RandomDateConfig
-  | RandomIntConfig
-  | RandomFloatConfig;
+  RandomStringConfig | RandomChoiceConfig | RandomBoolConfig | RandomDateConfig | RandomIntConfig | RandomFloatConfig;
 
 /** Different datetime units to be used in type conversion */
 export enum TypeConversionUnit {
