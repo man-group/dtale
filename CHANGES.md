@@ -1,7 +1,18 @@
 ## Changelog
 
-### 3.22.1 (unreleased)
+### 3.23.0 (2026-12-15)
+* [#960](https://github.com/man-group/dtale/issues/960): generate the Flask `SECRET_KEY` with a cryptographically secure random source
 * Fix Gage R&R operator-by-part variance, which divided by the number of parts instead of the number of replicate measurements and so understated the interaction by a factor of r / p
+* [#906](https://github.com/man-group/dtale/issues/906): support for PyArrow-backed numeric columns and unsigned integer columns in heatmaps, data type highlighting and column statistics
+* [#897](https://github.com/man-group/dtale/issues/897): show the percentage of missing values in the column labels of the missing analysis matrix
+* [#435](https://github.com/man-group/dtale/issues/435): an instance without data, such as one left by an interrupted upload, no longer breaks the list of running instances
+* Updates for pandas 3: the new default `str` dtype is reported as a string, the string column builder joins missing values, the pandas offset aliases that were renamed (`BQ` to `BQE`, `M` to `ME` and so on) are translated for the missing analysis matrix and resampling, `interval` columns load, and Arrow-backed date indexes work in the missing analysis matrix
+* use `Scattermap` for the detailed map chart when plotly provides it, since plotly 7 removed the mapbox traces
+* a clear message when the missing analysis matrix is given a frequency but repeated dates
+* explicit `strsimpy` imports for the similarity column builder
+* require `Werkzeug>=3.1.9` (Python 3.8 remains on the 3.0 series)
+* upgrade the CircleCI config to version 2.1
+* front-end package upgrades, including fixes for the open Dependabot alerts
 
 ### 3.22.0 (2026-3-31)
 * Fix CWE-502: unsafe deserialization in Redis and Shelve storage backends
