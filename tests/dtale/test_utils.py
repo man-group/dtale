@@ -1,3 +1,4 @@
+import time
 from collections import namedtuple
 
 import mock
@@ -390,3 +391,31 @@ def test_format_data_inplace():
     df = df.reset_index()
     result, index = utils.format_data(df, inplace=True)
     assert "index" not in result.columns
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="requires time.tzset")
+@pytest.mark.parametrize("tz", ["UTC", "America/New_York", "Australia/Lord_Howe"])
+def test_json_timestamps(tz, monkeypatch):
+    def by_element(s):
+        return s.apply(lambda x: utils.json_timestamp(x, np.nan))
+
+    with monkeypatch.context() as m:
+        m.setenv("TZ", tz)
+        time.tzset()
+        dates = pd.Series(
+            pd.date_range("2024-01-01 00:07:00.123456", "2025-01-01", freq="37min"),
+            name="dates",
+        )
+        missing = dates.copy()
+        missing[::7] = pd.NaT
+        for s in [
+            dates,
+            missing,
+            dates[::-3],
+            dates - pd.Timedelta(days=365 * 80),
+            dates.dt.tz_localize("UTC"),
+            dates[:50].astype("object"),
+        ]:
+            pd.testing.assert_series_equal(utils.json_timestamps(s), by_element(s))
+    time.tzset()

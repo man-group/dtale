@@ -96,6 +96,7 @@ from dtale.utils import (
     json_float,
     json_int,
     json_timestamp,
+    json_timestamps,
     jsonify,
     jsonify_error,
     read_file,
@@ -788,7 +789,7 @@ def dtype_formatter(data, dtypes, data_ranges, prev_dtypes=None):
             dtype_data["coord"] = coord_type(s)
 
         if classification in ["D"] and not s.isnull().all():
-            timestamps = apply(s, lambda x: json_timestamp(x, np.nan))
+            timestamps = json_timestamps(s)
             skew_val = pandas_util.run_function(timestamps, "skew")
             if skew_val is not None:
                 dtype_data["skew"] = json_float(skew_val)

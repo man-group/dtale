@@ -323,6 +323,54 @@ def json_timestamp(x, nan_display="", **kwargs):
         return nan_display
 
 
+def _mktime(dates):
+    return np.array([time.mktime(d.timetuple()) for d in dates.astype(object)])
+
+
+def json_timestamps(s):
+    """
+    Build a series with the same values as calling :meth:`dtale.utils.json_timestamp` on each element of a series of
+    dates, missing dates become :attr:`numpy:numpy.nan`.
+
+    The UTC offset is looked up once per day rather than once per row. Days where the offset changes (daylight savings)
+    are looked up by the second.
+
+    :param s: :class:`pandas:pandas.Series` of dates
+    :return: :class:`pandas:pandas.Series` of milliseconds
+    """
+
+    def _by_element():
+        return apply(s, lambda x: json_timestamp(x, np.nan))
+
+    if not isinstance(s.dtype, np.dtype) or s.dtype.kind != "M":
+        return _by_element()
+
+    missing = s.isnull().values
+    values = s.values[~missing]
+    seconds = values.astype("datetime64[s]")
+    days, day_idx = np.unique(values.astype("datetime64[D]"), return_inverse=True)
+    next_days = days + np.timedelta64(1, "D")
+    bounds, bound_idx = np.unique(np.append(days, next_days), return_inverse=True)
+    try:
+        offsets = _mktime(bounds) - bounds.astype("datetime64[s]").astype("int64")
+        start, end = offsets[bound_idx].reshape(2, -1)
+        output = seconds.astype("int64") + start[day_idx]
+        shifted = (start != end)[day_idx]
+        if shifted.any():
+            shifted_seconds, second_idx = np.unique(
+                seconds[shifted], return_inverse=True
+            )
+            output[shifted] = _mktime(shifted_seconds)[second_idx]
+    except (AttributeError, OverflowError, ValueError):
+        return _by_element()
+    micros = (values.astype("datetime64[us]") - seconds).astype("int64")
+    output = ((output + micros / 1000000.0) * 1000).astype("int64")
+    if missing.any():
+        present, output = output, np.full(len(s), np.nan)
+        output[~missing] = present
+    return pd.Series(output, index=s.index, name=s.name)
+
+
 class JSONFormatter(object):
     """
     Class for formatting dictionaries and lists of dictionaries into JSON compliant data
