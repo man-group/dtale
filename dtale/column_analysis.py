@@ -14,7 +14,6 @@ from dtale.column_builders import clean, clean_code
 from dtale.describe import load_describe
 from dtale.query import build_query, load_filterable_data
 from dtale.utils import (
-    apply,
     classify_type,
     find_dtype,
     find_dtype_formatter,
@@ -25,7 +24,7 @@ from dtale.utils import (
     grid_columns,
     grid_formatter,
     json_float,
-    json_timestamp,
+    json_timestamps,
     make_list,
 )
 
@@ -179,7 +178,7 @@ class HistogramAnalysis(object):
             pandas_util.assign_col_data(
                 parent.data,
                 parent.selected_col,
-                apply(parent.data[parent.selected_col], json_timestamp),
+                json_timestamps(parent.data[parent.selected_col]),
             )
         kde_code = []
         if self.target is None:
@@ -629,7 +628,7 @@ class QQAnalysis(object):
     def build(self, parent):
         s = parent.data[parent.selected_col]
         if parent.classifier == "D":
-            s = apply(s, json_timestamp)
+            s = json_timestamps(s)
 
         qq_x, qq_y = sts.probplot(s, dist="norm", fit=False)
         qq = pd.DataFrame(dict(x=qq_x, y=qq_y))
