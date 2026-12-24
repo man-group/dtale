@@ -272,8 +272,10 @@ def json_float(x, precision=2, nan_display="nan", inf_display="inf", as_string=F
                     DECIMAL_CTX.create_decimal(repr(float(x))),
                     ",.{}f".format(str(precision)),
                 )
-                # drop trailing zeroes off & trailing decimal points if necessary
-                return str_output.rstrip("0").rstrip(".")
+                # Only strip trailing zeroes from the fractional part.
+                if "." in str_output:
+                    return str_output.rstrip("0").rstrip(".")
+                return str_output
             return output
         return nan_display
     except BaseException:

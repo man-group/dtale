@@ -138,6 +138,15 @@ def test_formatters(unittest):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "value, precision, expected",
+    [(0.0, 0, "0"), (9.9, 0, "10"), (-1000.0, 0, "-1,000"), (10.5, 2, "10.5")],
+)
+def test_json_float_preserves_integer_zeroes(value, precision, expected):
+    assert utils.json_float(value, precision=precision, as_string=True) == expected
+
+
+@pytest.mark.unit
 def test_format_grid(unittest):
     output = utils.format_grid(
         pd.DataFrame([dict(a=1, b="foo", c=3.5, d=pd.Timestamp("20190101"))])
