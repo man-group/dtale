@@ -53,7 +53,8 @@ def get_inner_replacement_value_as_str(val, series):
 
 
 def get_replacement_value_as_str(cfg, prop, series):
-    value = (cfg or {}).get(prop) or "nan"
+    value = (cfg or {}).get(prop)
+    value = "nan" if value is None else value
     return get_inner_replacement_value_as_str(value, series)
 
 
@@ -151,20 +152,22 @@ class ValueReplacement(object):
                 replace = getattr(s, replacement["replace"])()  # min, max, mean, median
                 if pd.isnull(replace):
                     raise Exception(
-                        "Running the aggregation, {agg}, on {col} resulted in nan, this would result in a no-op."
+                        (
+                            "Running the aggregation, {agg}, on {col} resulted in nan, this would result in a no-op."
+                        ).format(agg=replacement["replace"], col=self.col)
                     )
             elif replacement_type == "col":
-                col_replacements.append(
-                    lambda s2: np.where(s2 == value, data[replacement["replace"]], s2)
-                )
+                col_replacements.append((value, replacement["replace"]))
+                continue
             else:
                 replace = get_replacement_value(replacement, "replace")
             replacements[value] = replace
         final_s = s
         if len(replacements):
             final_s = final_s.replace(replacements)
-        for col_r in col_replacements:
-            final_s = col_r(final_s)
+        for value, col in col_replacements:
+            matches = final_s.isnull() if pd.isnull(value) else final_s == value
+            final_s = final_s.mask(matches, data[col])
         return final_s
 
     def build_code(self, data):
@@ -176,14 +179,16 @@ class ValueReplacement(object):
             replacement_type = replacement.get("type")
             if replacement_type == "agg":
                 replace = "getattr(df['{col}'], '{agg}')()".format(
-                    agg=replacement["value"], col=self.col
+                    agg=replacement["replace"], col=self.col
                 )
             elif replacement_type == "col":
+                matches = "s.isnull()" if value == "np.nan" else "s == {}".format(value)
                 col_replacements.append(
-                    "s = np.where(s == {value}, data['{col2}'], s)".format(
-                        col2=replacement["replace"], value=value
+                    "s = s.mask({matches}, df['{col2}'])".format(
+                        matches=matches, col2=replacement["replace"]
                     )
                 )
+                continue
             else:
                 replace = get_replacement_value_as_str(replacement, "replace", series)
             replacements.append(

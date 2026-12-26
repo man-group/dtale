@@ -123,6 +123,53 @@ def test_value(unittest):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "cfg,expected",
+    [
+        ([dict(value=1, type="col", replace="b")], [10, 2, 0, np.nan]),
+        ([dict(value=0, type="col", replace="b")], [1, 2, 30, np.nan]),
+        ([dict(value="nan", type="col", replace="b")], [1, 2, 0, 40]),
+        (
+            [
+                dict(value=1, type="col", replace="b"),
+                dict(value=2, type="col", replace="c"),
+            ],
+            [10, 200, 0, np.nan],
+        ),
+        (
+            [
+                dict(value=1, type="raw", replace=9),
+                dict(value=2, type="col", replace="c"),
+            ],
+            [9, 200, 0, np.nan],
+        ),
+        ([dict(value="nan", type="agg", replace="max")], [1, 2, 0, 2]),
+        ([dict(value=0, type="raw", replace=5)], [1, 2, 5, np.nan]),
+    ],
+)
+def test_value_result_and_code(cfg, expected):
+    df = pd.DataFrame(
+        dict(a=[1, 2, 0, np.nan], b=[10, 20, 30, 40], c=[100, 200, 300, 400])
+    )
+    build_data_inst({"1": df})
+    builder = ColumnReplacement("1", "a", "value", cfg)
+    np.testing.assert_array_equal(builder.build_replacements(), expected)
+
+    # the exported code has to give the same result
+    exported = dict(df=df.copy(), np=np, pd=pd)
+    exec(builder.build_code(), exported)
+    np.testing.assert_array_equal(exported["df"]["a"], expected)
+
+
+@pytest.mark.unit
+def test_value_agg_nan():
+    build_data_inst({"1": pd.DataFrame(dict(a=[np.nan, np.nan]))})
+    cfg = [dict(value="nan", type="agg", replace="max")]
+    with pytest.raises(Exception, match="the aggregation, max, on a resulted in nan"):
+        ColumnReplacement("1", "a", "value", cfg).build_replacements()
+
+
+@pytest.mark.unit
 def test_number_value(unittest):
     df = pd.DataFrame(
         {
