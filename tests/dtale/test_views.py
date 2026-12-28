@@ -936,6 +936,7 @@ def test_toggle_outlier_filter(unittest):
 def test_outlier_filter_selects_reported_outliers(scale):
     """The outlier filter should select the rows reported as outliers no matter how small the values are."""
     import dtale.views as views
+    from dtale.query import run_query
 
     # the bounds for these values are -10.5 & 11.5 so the outliers are the first & last rows
     vals = [-30, -10.2, -3, -2, -1, 0, 1, 2, 3, 4, 11.2, 30]
@@ -955,7 +956,7 @@ def test_outlier_filter_selects_reported_outliers(scale):
         )
         query = resp.get_json()["outlierFilters"]["a"]["query"]
         assert query == outliers["query"]
-        assert list(df.query(query).index) == [0, 11]
+        assert list(run_query(df, query).index) == [0, 11]
 
         resp = c.get(
             "/dtale/data/{}".format(c.port),
