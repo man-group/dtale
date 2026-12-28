@@ -2,6 +2,7 @@
 
 ### 3.23.1 (unreleased)
 * Use the selected smoothing parameter in the Hodrick-Prescott filter instead of always applying 1600
+* Stop rounding the bounds of the outlier filter to two decimals, which made it select the wrong rows in columns with small values
 
 ### 3.23.0 (2026-12-15)
 * [#960](https://github.com/man-group/dtale/issues/960): generate the Flask `SECRET_KEY` with a cryptographically secure random source
