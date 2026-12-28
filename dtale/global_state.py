@@ -257,6 +257,9 @@ class RestrictedUnpickler(pickle.Unpickler):
     Uses exact-module matching for sensitive standard-library modules and
     prefix-based matching for numpy/pandas (whose internal module paths
     change across Python and library versions).
+
+    Only add names which build data. Anything which can call an arbitrary
+    function, import a module or open a file must stay blocked.
     """
 
     # Exact module -> allowed names (for std-lib and dtale modules)
@@ -312,6 +315,27 @@ class RestrictedUnpickler(pickle.Unpickler):
         "copy_reg": {"_reconstructor"},  # Python 2
         "functools": {"partial"},
         "dtale.global_state": {"DtaleInstance"},
+        "decimal": {"Decimal"},
+        "dateutil.relativedelta": {"relativedelta"},  # pandas.DateOffset
+        # arrow-backed columns, including pandas 3 strings
+        "pyarrow.lib": {
+            "_restore_array",
+            "binary",
+            "decimal128",
+            "decimal256",
+            "dictionary",
+            "field",
+            "large_list",
+            "list_",
+            "map_",
+            "py_buffer",
+            "struct",
+            "timestamp",
+            "type_for_alias",
+        },
+        # timezones
+        "pytz": {"_p", "_UTC"},
+        "zoneinfo": {"ZoneInfo"},
     }
 
     # Prefix -> allowed names (handles version-varying submodule paths)
@@ -362,16 +386,99 @@ class RestrictedUnpickler(pickle.Unpickler):
             "new_block",
             "_unpickle_block",
             "__pyx_unpickle_NDArrayBacked",
-            "MonthEnd",
+            # indexes
+            "CategoricalIndex",
+            "IntervalIndex",
+            "PeriodIndex",
+            "TimedeltaIndex",
+            "_new_DatetimeIndex",
+            "_new_IntervalIndex",
+            "_new_PeriodIndex",
+            # extension arrays & dtypes
+            "ArrowStringArray",
+            "PeriodArray",
+            "ArrowDtype",
+            "BooleanDtype",
+            "Float32Dtype",
+            "Float64Dtype",
+            "Int8Dtype",
+            "Int16Dtype",
+            "Int32Dtype",
+            "Int64Dtype",
+            "UInt8Dtype",
+            "UInt16Dtype",
+            "UInt32Dtype",
+            "UInt64Dtype",
+            "IntervalDtype",
+            "PeriodDtype",
+            "SparseDtype",
+            "IntIndex",
+            "__pyx_unpickle_IntervalMixin",
+            # missing values
+            "NA",
+            "_nat_unpickle",
+            "__nat_unpickle",
+            # date offsets (the frequency of a date index)
+            "BQuarterBegin",
+            "BQuarterEnd",
+            "BYearBegin",
+            "BYearEnd",
             "BusinessDay",
+            "BusinessHour",
+            "BusinessMonthBegin",
+            "BusinessMonthEnd",
+            "CustomBusinessDay",
+            "CustomBusinessHour",
+            "CustomBusinessMonthBegin",
+            "CustomBusinessMonthEnd",
+            "DateOffset",
             "Day",
+            "Easter",
+            "FY5253",
+            "FY5253Quarter",
             "Hour",
+            "LastWeekOfMonth",
+            "Micro",
+            "Milli",
             "Minute",
+            "MonthBegin",
+            "MonthEnd",
+            "Nano",
+            "QuarterBegin",
+            "QuarterEnd",
             "Second",
+            "SemiMonthBegin",
+            "SemiMonthEnd",
+            "Week",
+            "WeekOfMonth",
+            "YearBegin",
+            "YearEnd",
         },
     }
 
+    @staticmethod
+    def _zoneinfo_getattr():
+        """
+        `zoneinfo.ZoneInfo` pickles as `getattr(ZoneInfo, "_unpickle")`. Allowing `getattr` itself would give
+        access to any attribute of any allowed object, so hand back a stand-in which only permits that lookup.
+        """
+
+        def _getattr(obj, name):
+            try:
+                import zoneinfo
+            except ImportError:  # python < 3.9
+                raise pickle.UnpicklingError("Forbidden unpickle: getattr")
+
+            if obj is zoneinfo.ZoneInfo and name == "_unpickle":
+                return obj._unpickle
+            raise pickle.UnpicklingError("Forbidden unpickle: getattr")
+
+        return _getattr
+
     def find_class(self, module, name):
+        if module in ("builtins", "__builtin__") and name == "getattr":
+            return self._zoneinfo_getattr()
+
         # Check exact module match first
         allowed = self.ALLOWED_MODULES.get(module)
         if allowed is not None and name in allowed:

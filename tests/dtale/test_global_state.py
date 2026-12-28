@@ -1,4 +1,5 @@
 import pickle
+from decimal import Decimal
 
 import mock
 import pandas as pd
@@ -628,3 +629,85 @@ def test_safe_loads_allows_dtale_instance():
     assert isinstance(result, DtaleInstance)
     assert result.name == "test"
     assert len(result.data) == 2
+
+
+def _round_trip_cases():
+    dates = pd.date_range("2024-01-01", periods=3)
+    values = {"a": [1, 2, 3]}
+    cases = {
+        "strings": pd.DataFrame({"a": ["x", "y", None]}, index=["r1", "r2", "r3"]),
+        "category": pd.DataFrame({"a": pd.Categorical(["x", "y", "x"])}),
+        "nullable": pd.DataFrame(
+            {
+                "i": pd.array([1, None], dtype="Int64"),
+                "u": pd.array([1, None], dtype="UInt8"),
+                "f": pd.array([1.5, None], dtype="Float64"),
+                "b": pd.array([True, None], dtype="boolean"),
+                "s": pd.array(["x", None], dtype="string"),
+            }
+        ),
+        "utc": pd.DataFrame({"a": dates.tz_localize("UTC")}),
+        "timezone": pd.DataFrame({"a": dates.tz_localize("US/Eastern")}),
+        "period": pd.DataFrame(
+            values, index=pd.period_range("2024-01", periods=3, freq="M")
+        ),
+        "interval": pd.DataFrame({"a": pd.interval_range(0, 3)}),
+        "sparse": pd.DataFrame({"a": pd.arrays.SparseArray([0, 0, 1])}),
+        "category_index": pd.DataFrame(
+            values, index=pd.CategoricalIndex(["x", "y", "z"])
+        ),
+        "interval_index": pd.DataFrame(values, index=pd.interval_range(0, 3)),
+        "timedelta_index": pd.DataFrame(
+            values, index=pd.timedelta_range("1d", periods=3)
+        ),
+        "multi_index": pd.DataFrame(
+            values, index=pd.MultiIndex.from_arrays([["x", "y", "z"], [1, 2, 3]])
+        ),
+        "objects": pd.DataFrame(
+            {"a": pd.Series([Decimal("1.5"), pd.NaT], dtype=object)}
+        ),
+    }
+    for name, offset in [
+        ("daily", pd.offsets.Day()),
+        ("business", pd.offsets.BusinessDay()),
+        ("weekly", pd.offsets.Week(weekday=6)),
+        ("month_start", pd.offsets.MonthBegin()),
+        ("quarter_end", pd.offsets.QuarterEnd()),
+        ("year_end", pd.offsets.YearEnd()),
+        ("milliseconds", pd.offsets.Milli()),
+    ]:
+        index = pd.date_range("2024-01-01", periods=3, freq=offset)
+        cases["freq_{}".format(name)] = pd.DataFrame(values, index=index)
+    if hasattr(pd, "ArrowDtype"):
+        pa = pytest.importorskip("pyarrow")
+        for name, arrow_type, data in [
+            ("int", pa.int64(), [1, None]),
+            ("string", pa.string(), ["x", None]),
+            ("decimal", pa.decimal128(5, 2), [Decimal("1.00")]),
+            ("list", pa.list_(pa.int64()), [[1]]),
+            ("struct", pa.struct([("x", pa.int64())]), [{"x": 1}]),
+        ]:
+            series = pd.Series(data, dtype=pd.ArrowDtype(arrow_type))
+            cases["arrow_{}".format(name)] = series.to_frame("a")
+    return cases
+
+
+@pytest.mark.unit
+def test_safe_loads_round_trips_pandas_types():
+    for name, df in _round_trip_cases().items():
+        for protocol in range(2, pickle.HIGHEST_PROTOCOL + 1):
+            result = safe_loads(pickle.dumps(df, protocol))
+            pd.testing.assert_frame_equal(
+                result, df, obj="{}[{}]".format(name, protocol)
+            )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("target, name", [("os", "system"), (dict, "get")])
+def test_restricted_unpickler_blocks_getattr(target, name):
+    class _Exploit(object):
+        def __reduce__(self):
+            return (getattr, (target, name))
+
+    with pytest.raises(pickle.UnpicklingError, match="Forbidden unpickle"):
+        safe_loads(pickle.dumps(_Exploit()))
