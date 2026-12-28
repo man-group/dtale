@@ -637,15 +637,6 @@ def _round_trip_cases():
     cases = {
         "strings": pd.DataFrame({"a": ["x", "y", None]}, index=["r1", "r2", "r3"]),
         "category": pd.DataFrame({"a": pd.Categorical(["x", "y", "x"])}),
-        "nullable": pd.DataFrame(
-            {
-                "i": pd.array([1, None], dtype="Int64"),
-                "u": pd.array([1, None], dtype="UInt8"),
-                "f": pd.array([1.5, None], dtype="Float64"),
-                "b": pd.array([True, None], dtype="boolean"),
-                "s": pd.array(["x", None], dtype="string"),
-            }
-        ),
         "utc": pd.DataFrame({"a": dates.tz_localize("UTC")}),
         "timezone": pd.DataFrame({"a": dates.tz_localize("US/Eastern")}),
         "period": pd.DataFrame(
@@ -667,6 +658,23 @@ def _round_trip_cases():
             {"a": pd.Series([Decimal("1.5"), pd.NaT], dtype=object)}
         ),
     }
+    # newer nullable dtypes don't exist in older versions of pandas
+    nullable = {}
+    for column, dtype, data in [
+        ("i", "Int64", [1, None]),
+        ("u", "UInt8", [1, None]),
+        ("f", "Float64", [1.5, None]),
+        ("b", "boolean", [True, None]),
+        ("s", "string", ["x", None]),
+    ]:
+        if hasattr(
+            pd,
+            "{}Dtype".format(
+                dtype.replace("boolean", "Boolean").replace("string", "String")
+            ),
+        ):
+            nullable[column] = pd.array(data, dtype=dtype)
+    cases["nullable"] = pd.DataFrame(nullable)
     for name, offset in [
         ("daily", pd.offsets.Day()),
         ("business", pd.offsets.BusinessDay()),

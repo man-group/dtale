@@ -388,6 +388,7 @@ class RestrictedUnpickler(pickle.Unpickler):
             "__pyx_unpickle_NDArrayBacked",
             # indexes
             "CategoricalIndex",
+            "FrozenNDArray",  # MultiIndex codes in older pandas
             "IntervalIndex",
             "PeriodIndex",
             "TimedeltaIndex",
@@ -414,6 +415,7 @@ class RestrictedUnpickler(pickle.Unpickler):
             "SparseDtype",
             "IntIndex",
             "__pyx_unpickle_IntervalMixin",
+            "__pyx_unpickle_PeriodMixin",
             # missing values
             "NA",
             "_nat_unpickle",
