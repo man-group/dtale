@@ -54,6 +54,30 @@ def test_hpfilter(custom_data, ts_analysis_data, unittest):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "options, expected_lamb", [({}, 1600), ({"lamb": 0}, 0), ({"lamb": 6.25}, 6.25)]
+)
+def test_hpfilter_smoothing_parameter(ts_analysis_data, options, expected_lamb):
+    from statsmodels.tsa.filters.hp_filter import hpfilter
+
+    import dtale.views as views
+
+    df, _ = views.format_data(ts_analysis_data)
+    with build_app(url=URL).test_client() as c:
+        build_data_inst({c.port: df})
+        cfg = dict(index="date", col="realgdp", **options)
+        resp = c.get(
+            "/dtale/timeseries-analysis/{}".format(c.port),
+            query_string=dict(type="hpfilter", cfg=json.dumps(cfg)),
+        )
+
+    cycle, trend = hpfilter(df["realgdp"], lamb=expected_lamb)
+    result = resp.json["data"]["all"]
+    assert result["cycle"] == pytest.approx(cycle.tolist(), abs=1e-6)
+    assert result["trend"] == pytest.approx(trend.tolist(), abs=1e-6)
+
+
+@pytest.mark.unit
 def test_cffilter(unittest, ts_analysis_data):
     import dtale.views as views
 

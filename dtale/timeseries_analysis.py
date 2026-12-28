@@ -91,7 +91,7 @@ class HPFilter(object):
     def run(self, data):
         index, col, lamb = (self.cfg.get(p) for p in ["index", "col", "lamb"])
         df = build_data(data, self.cfg)
-        cycle, trend = hpfilter(df, lamb=1600)
+        cycle, trend = hpfilter(df, lamb=1600 if lamb is None else lamb)
         df = pd.concat([df, cycle, trend], axis=1, keys=[col, "cycle", "trend"])
         df = df.reset_index()
         return_data, _code = build_base_chart(
