@@ -1,10 +1,14 @@
 # coding=utf-8
 import pandas as pd
 import pytest
+import six
 
-from dtale.column_builders import ColumnBuilder
+from dtale.column_builders import ColumnBuilder, clean_code
 from tests.dtale import build_data_inst
 from tests.dtale.column_builders.test_column_builders import verify_builder
+
+ZERO_WIDTH_SPACE = six.unichr(0x200B)
+VISIBLE_CHARS = ["€5 £3", "it’s 20°C", "café 東京", "a\tb\nc\r\nd", "«؛،ـ»"]
 
 
 @pytest.mark.unit
@@ -192,3 +196,61 @@ def test_multiple_cleaners(unittest):
     cfg = {"col": "foo", "cleaners": ["drop_numbers", "space_vals_to_empty"]}
     builder = ColumnBuilder(data_id, column_type, "Col{}".format(++i), cfg)
     verify_builder(builder, lambda col: sum(col == "") == 1 and col.values[0] == "ab")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "cleaner,expected",
+    [
+        ("space_vals_to_empty", ["", "New York", "a" + ZERO_WIDTH_SPACE + "b"]),
+        ("hidden_chars", ["  ", "New York", "ab"]),
+    ],
+)
+def test_cleaners_keep_other_characters(cleaner, expected):
+    df = pd.DataFrame(dict(foo=["  ", "New York", "a" + ZERO_WIDTH_SPACE + "b"]))
+    build_data_inst({"1": df})
+
+    cfg = {"col": "foo", "cleaners": [cleaner]}
+    builder = ColumnBuilder("1", "cleaning", "Col", cfg)
+    verify_builder(builder, lambda col: list(col) == expected)
+
+    scope = dict(s=df["foo"])
+    exec("\n".join(clean_code(cleaner, {})), scope)
+    assert list(scope["s"]) == expected
+
+
+def run_hidden_chars(vals, dtype):
+    df = pd.DataFrame(dict(foo=pd.Series(vals, dtype=dtype)))
+    build_data_inst({"1": df})
+    cfg = {"col": "foo", "cleaners": ["hidden_chars"]}
+    cleaned = ColumnBuilder("1", "cleaning", "Col", cfg).build_column()
+
+    # the exported code has the same result
+    scope = dict(s=df["foo"])
+    exec("\n".join(clean_code("hidden_chars", {})), scope)
+    assert list(scope["s"]) == list(cleaned)
+    return list(cleaned)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("dtype", [None, object])
+def test_hidden_chars_keeps_visible_chars(dtype):
+    assert run_hidden_chars(VISIBLE_CHARS, dtype) == VISIBLE_CHARS
+
+    # zero-width joiners in an emoji and in a Persian word
+    vals = [
+        six.u("\U0001f469\u200d\U0001f4bb"),
+        six.u("\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"),
+    ]
+    assert run_hidden_chars(vals, dtype) == vals
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("dtype", [None, object])
+def test_hidden_chars_removes_control_and_format_chars(dtype):
+    chars = "\x00 \x07 \x1b \x7f \u200b \u200e \u202e \u2060 \ufeff"
+    if six.PY3:
+        chars += " \x80 \x9f \xad"
+    vals = [six.u("caf\u00e9") + char + "\tb" for char in six.u(chars).split(" ")]
+    expected = [six.u("caf\u00e9\tb")] * len(vals)
+    assert run_hidden_chars(vals, dtype) == expected

@@ -264,7 +264,7 @@
     "drop_repeated_words": "Removedor palavras repetidas. ex. \"Berlin Berlin #1234\" > \"Berlin #1234\"",
     "add_word_number_space": "Adicione espaço entre palavras e/ou números. ex. \"Berlin123\" > \"Berlin 123\"",
     "drop_repeated_chars": "Removeer caracteres repetidos. ex. \"BBerlin\" > \"Berlin\"",
-    "hidden_chars": "Removes caracteres que não podem ser impresso em sua tela usando string.printable",
+    "hidden_chars": "Remove caracteres de controle e de formatação, exceto espaços em branco como tabulações e quebras de linha",
     "replace_hyphen_w_space": "Substitui os hífens (unicode ou não) com um espaço",
     "update_case": "",
     "space_vals_to_empty": "",

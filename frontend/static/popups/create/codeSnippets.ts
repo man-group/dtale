@@ -132,10 +132,15 @@ export const buildCleaningCode = (cfg: CleaningConfig): CreateColumnCodeSnippet 
     } else if (cleaner === 'update_case' && cfg.caseType) {
       code.push(`s = s.str.${cfg.caseType}()`);
     } else if (cleaner === 'space_vals_to_empty') {
-      code.push(`s = s.str.replace(r'[ ]+', '')`);
+      code.push("s = s.str.replace(r'^[ ]+$', '', regex=True)");
     } else if (cleaner === 'hidden_chars') {
-      code.push("printable = r'\\w \\!\\\"#\\$%&\\'\\(\\)\\*\\+,\\-\\./:;<»«؛،ـ\\=>\\?@\\[\\\\\\]\\^_\\`\\{\\|\\}~'");
-      code.push("s = s.str.replacer(r'[^{}]+'.format(printable), '')");
+      code = code.concat([
+        'hidden_chars = (',
+        "\t'\\x00-\\x08\\x0e-\\x1f\\x7f-\\x84\\x86-\\x9f\\xad\\u061c\\u180e\\u200b\\u200e\\u200f'",
+        "\t'\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb'",
+        ')',
+        "s = s.str.replace('[' + hidden_chars + ']+', '', regex=True)",
+      ]);
     } else if (cleaner === 'replace_hyphen_w_space') {
       code.push("s = s.str.replacer(s.str.replace(r'[‐᠆﹣－⁃−\\-]+', ' ')");
     }
