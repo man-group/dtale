@@ -27,6 +27,19 @@ describe('buildCleaningCode', () => {
     expect(code).toContain(`\treturn ' '.join([w for w in x.split(' ') if w not in ["it's","do"]])`);
   });
 
+  it('builds the code for stop words without a list', () => {
+    expect(buildCode(CleanerType.STOPWORDS)).toContain(`\treturn ' '.join([w for w in x.split(' ') if w not in []])`);
+  });
+
+  it.each([
+    [undefined, 'english'],
+    ['french', 'french'],
+  ])('builds the code for nltk stop words with language %s', (language, expected) => {
+    const code = buildCleaningCode({ col: 'foo', cleaners: [CleanerType.NLTK_STOPWORDS], language });
+    expect(code).toContain(`nltk_stopwords_set = set(nltk.corpus.stopwords.words('${expected}'))\n`);
+    expect(code).toContain("s = s.fillna('').apply(clean_nltk_stopwords)");
+  });
+
   it('only updates values which consist of spaces', () => {
     expect(buildCode(CleanerType.SPACE_VALS_TO_EMPTY)).toEqual([
       "s = df['foo']",
