@@ -1185,6 +1185,16 @@ class EncoderColumnBuilder(object):
 
 printable = r"\w \!\"#\$%&\'\(\)\*\+,\-\./:;<»«؛،ـ\=>\?@\[\\\]\^_\`\{\|\}~"
 
+# Control and format characters. This leaves out whitespace like tabs and newlines, and
+# also the zero-width joiners, which are part of some emojis and of words in some languages.
+hidden_chars = six.u(
+    "\x00-\x08\x0e-\x1f\x7f\u061c\u180e\u200b\u200e\u200f\u202a-\u202e"
+    "\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb"
+)
+if six.PY3:
+    # in python 2 these would also match the bytes of other characters
+    hidden_chars += "\x80-\x84\x86-\x9f\xad"
+
 
 def get_cleaner_configs():
     return [
@@ -1310,11 +1320,11 @@ def clean(s, cleaner, cfg):
         case = cfg.get("caseType")
         return getattr(s.str, case)()
     elif cleaner == "space_vals_to_empty":
-        return s.str.replace(r"[ ]+", "", **replace_kwargs)
+        return s.str.replace(r"^[ ]+$", "", **replace_kwargs)
     elif cleaner == "underscore_to_space":
         return s.str.replace("_", " ", **replace_kwargs)
     elif cleaner == "hidden_chars":
-        return s.str.replace(r"[^{}]+".format(printable), "")
+        return s.str.replace("[" + hidden_chars + "]+", "", **replace_kwargs)
     elif cleaner == "replace_hyphen_w_space":
         return s.str.replace(r"[‐᠆﹣－⁃−\-]+", " ", **replace_kwargs)
     return s
@@ -1401,13 +1411,13 @@ def clean_code(cleaner, cfg):
         case = cfg.get("caseType")
         return ["s = s.str.{}()".format(case)]
     elif cleaner == "space_vals_to_empty":
-        return ["s = s.str.replace(r'[ ]+', ''{})".format(replace_kwargs)]
+        return ["s = s.str.replace(r'^[ ]+$', ''{})".format(replace_kwargs)]
     elif cleaner == "underscore_to_space":
         return ["s = s.str.replace('_', ' '{})".format(replace_kwargs)]
     elif cleaner == "hidden_chars":
         return [
-            "printable = r'\\w \\!\"#\\$%&'\\(\\)\\*\\+,\\-\\./:;<»«؛،ـ\\=>\\?@\\[\\\\\\]\\^_\\`\\{\\|\\}~'",
-            "s = s.str.replacer(r'[^{}]+'.format(printable), '')",
+            "hidden_chars = {!r}".format(hidden_chars),
+            "s = s.str.replace('[' + hidden_chars + ']+', ''{})".format(replace_kwargs),
         ]
     elif cleaner == "replace_hyphen_w_space":
         return "s = s.str.replace(r'[‐᠆﹣－⁃−-]+', ' '{})".format(replace_kwargs)

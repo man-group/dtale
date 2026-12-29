@@ -269,7 +269,7 @@
     "drop_repeated_words": "删除重复的词语，即 \"柏林柏林#1234\">\"柏林#1234\"",
     "add_word_number_space": "在单词和/或数字之间加上空格，即 \"柏林123\">\"柏林123\"",
     "drop_repeated_chars": "删除值中重复的字符，例如 \"BBerlin\">\"Berlin\"。",
-    "hidden_chars": "删除那些无法使用string.printable打印到屏幕的字符。",
+    "hidden_chars": "删除控制字符和格式字符，但保留制表符和换行符等空白字符。",
     "replace_hyphen_w_space": "用空格代替任何连字符（unicode或其他）。",
     "update_case": "",
     "space_vals_to_empty": "",
