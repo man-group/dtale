@@ -301,7 +301,11 @@ class BinsColumnBuilder(object):
             bin_data = pd.cut(data[col], bins=bins)
         else:
             bin_data = pd.qcut(data[col], q=bins)
-        counts = [int(c) for c in bin_data.groupby(bin_data.cat.codes).count().values]
+        # missing values have a code of -1 and empty bins have no code at all
+        codes = bin_data.cat.codes
+        counts = np.bincount(
+            codes[codes >= 0], minlength=len(bin_data.cat.categories)
+        ).tolist()
         if labels:
             labels = labels.split(",")
         else:

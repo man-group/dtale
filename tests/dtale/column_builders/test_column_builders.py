@@ -106,6 +106,24 @@ def test_winsorize():
 
 
 @pytest.mark.unit
+def test_bins_tester_counts():
+    df = pd.DataFrame(dict(a=[0, 1, 2, 9, 10, np.nan]))
+    build_data_inst({"1": df})
+
+    cfg = {"col": "a", "operation": "cut", "bins": 5}
+    builder = ColumnBuilder("1", "bins", "Col", cfg)
+    counts, labels = builder.builder.build_test(df)
+    assert counts == [3, 0, 0, 0, 2]
+    assert len(labels) == 5
+
+    cfg = {"col": "a", "operation": "qcut", "bins": 2, "labels": "low,high"}
+    builder = ColumnBuilder("1", "bins", "Col", cfg)
+    counts, labels = builder.builder.build_test(df)
+    assert counts == [3, 2]
+    assert labels == ["low", "high"]
+
+
+@pytest.mark.unit
 def test_zscore_normalize():
     def _data():
         for i in range(100):
