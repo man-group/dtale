@@ -403,6 +403,16 @@ def test_format_data_inplace():
 
 
 @pytest.mark.unit
+def test_format_data_preserves_user_index_column():
+    """A user column named "index" must not be dropped as the generated one."""
+    df = pd.DataFrame({"index": [10, 20], "level_0": [30, 40], "a": [1, 2]})
+    result, index = utils.format_data(df)
+    assert result["index"].tolist() == [10, 20]
+    assert result["level_0"].tolist() == [30, 40]
+    assert result["a"].tolist() == [1, 2]
+
+
+@pytest.mark.unit
 @pytest.mark.skipif(not hasattr(time, "tzset"), reason="requires time.tzset")
 @pytest.mark.parametrize("tz", ["UTC", "America/New_York", "Australia/Lord_Howe"])
 def test_json_timestamps(tz, monkeypatch):
