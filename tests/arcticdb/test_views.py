@@ -188,6 +188,30 @@ def test_loading_data_w_filters(unittest, arcticdb_path, arcticdb):
 
 
 @pytest.mark.unit
+def test_loading_data_w_zero_filter(arcticdb_path, arcticdb):
+    pytest.importorskip("arcticdb")
+    from dtale.views import startup
+
+    global_state.use_arcticdb_store(uri=arcticdb_path, library="dtale")
+    startup(data="df1")
+
+    with app.test_client() as c:
+        c.get(
+            "/dtale/save-column-filter/dtale%257Cdf1",
+            query_string=dict(
+                col="float_val",
+                cfg=json.dumps({"type": "float", "value": 0, "operand": "ne"}),
+            ),
+        )
+        response = c.get(
+            "/dtale/data/dtale%257Cdf1", query_string=dict(ids=json.dumps(["0"]))
+        )
+        response_data = response.get_json()
+        assert response_data["total"] == 3
+        assert response_data["final_query"] == "`float_val` != 0"
+
+
+@pytest.mark.unit
 def test_loading_data_w_columns(unittest, arcticdb_path, arcticdb):
     pytest.importorskip("arcticdb")
     from dtale.views import startup
