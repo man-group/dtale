@@ -5,6 +5,28 @@ describe('buildCleaningCode', () => {
   const buildCode = (cleaner: CleanerType): unknown =>
     buildCleaningCode({ type: CreateColumnType.CLEANING, col: 'foo', cleaners: [cleaner] } as any);
 
+  it.each([
+    [CleanerType.DROP_MULTISPACE, "s = s.str.replace(r'[ ]+', ' ', regex=True)"],
+    [CleanerType.DROP_ALL_SPACE, "s = s.str.replace(r'[ ]+', '', regex=True)"],
+    [CleanerType.DROP_NUMBERS, "s = s.str.replace(r'[\\d]+', '', regex=True)"],
+    [CleanerType.ADD_WORD_NUMBER_SPACE, "s = s.str.replace(r'(\\d+(\\.\\d+)?)', r' \\1 ', regex=True)"],
+  ])('builds the code for %s', (cleaner, line) => {
+    expect(buildCode(cleaner)).toEqual(["s = df['foo']", line]);
+  });
+
+  it('imports string to drop punctuation', () => {
+    expect(buildCode(CleanerType.DROP_PUNCTUATION)).toEqual([
+      "s = df['foo']",
+      'import string\n',
+      "s = s.apply(lambda x: x.translate(str.maketrans('', '', string.punctuation)))",
+    ]);
+  });
+
+  it('quotes stop words', () => {
+    const code = buildCleaningCode({ col: 'foo', cleaners: [CleanerType.STOPWORDS], stopwords: ["it's", 'do'] });
+    expect(code).toContain(`\treturn ' '.join([w for w in x.split(' ') if w not in ["it's","do"]])`);
+  });
+
   it('only updates values which consist of spaces', () => {
     expect(buildCode(CleanerType.SPACE_VALS_TO_EMPTY)).toEqual([
       "s = df['foo']",

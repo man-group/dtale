@@ -67,14 +67,17 @@ export const buildCleaningCode = (cfg: CleaningConfig): CreateColumnCodeSnippet 
   let code = [`s = df['${cfg.col}']`];
   cfg.cleaners.forEach((cleaner) => {
     if (cleaner === 'drop_multispace') {
-      code.push("s = s.str.replace(r'[ ]+', ' ')");
+      code.push("s = s.str.replace(r'[ ]+', ' ', regex=True)");
     } else if (cleaner === 'drop_punctuation') {
-      code.push("s = s.apply(lambda x: x.translate(str.maketrans('', '', string.punctuation))");
+      code = code.concat([
+        'import string\n',
+        "s = s.apply(lambda x: x.translate(str.maketrans('', '', string.punctuation)))",
+      ]);
     } else if (cleaner === 'stopwords') {
-      const stopwords = (cfg.stopwords ?? []).join("','");
+      const stopwords = JSON.stringify(cfg.stopwords ?? []);
       code = code.concat([
         'def clean_stopwords(x):',
-        `\treturn ' '.join([w for w in x.split(' ') if w not in ['${stopwords}'])`,
+        `\treturn ' '.join([w for w in x.split(' ') if w not in ${stopwords}])`,
         's = s.apply(clean_stopwords)',
       ]);
     } else if (cleaner === 'nltk_stopwords') {
@@ -82,15 +85,15 @@ export const buildCleaningCode = (cfg: CleaningConfig): CreateColumnCodeSnippet 
         'import nltk\n',
         "nltk.download('stopwords')",
         "nltk.download('punkt')\n",
-        `nltk_stopwords_set = set(nltk.corpus..words('${cfg.language ?? 'english'}'))\n`,
+        `nltk_stopwords_set = set(nltk.corpus.stopwords.words('${cfg.language ?? 'english'}'))\n`,
         'def clean_nltk_stopwords(x):',
         "\treturn ' '.join(",
         '\t\t[w for w in nltk.tokenize.word_tokenize(x) if w not in nltk_stopwords_set]',
         '\t)',
-        's = s.apply(clean_nltk_stopwords)',
+        "s = s.fillna('').apply(clean_nltk_stopwords)",
       ]);
     } else if (cleaner === 'drop_numbers') {
-      code.push(`s = s.str.replace(r'[\\d]+', '')`);
+      code.push(`s = s.str.replace(r'[\\d]+', '', regex=True)`);
     } else if (cleaner === 'keep_alpha') {
       code.push(`s = s.apply(lambda x: ''.join(c for c in x if c.isalpha()))`);
     } else if (cleaner === 'normalize_accents') {
@@ -101,22 +104,22 @@ export const buildCleaningCode = (cfg: CleaningConfig): CreateColumnCodeSnippet 
         ')',
       ]);
     } else if (cleaner === 'drop_all_space') {
-      code.push(`s = s.str.replace(r'[ ]+', '')`);
+      code.push("s = s.str.replace(r'[ ]+', '', regex=True)");
     } else if (cleaner === 'drop_repeated_words') {
       code = code.concat([
         'def drop_repeated_words(val):',
         '\tdef _load():',
         "\t\tval_segs = val.split(' ')",
-        '\t\t\tfor i, v2 in enumerate(val_segs):',
-        '\t\t\t\tif i == 0:',
-        '\t\t\t\t\tyield v2',
-        '\t\t\t\telif val_segs[i - 1] != v2:',
-        '\t\t\t\t\tyield v2',
+        '\t\tfor i, v2 in enumerate(val_segs):',
+        '\t\t\tif i == 0:',
+        '\t\t\t\tyield v2',
+        '\t\t\telif val_segs[i - 1] != v2:',
+        '\t\t\t\tyield v2',
         "\treturn ' '.join(list(_load()))",
         's = s.apply(drop_repeated_words)',
       ]);
     } else if (cleaner === 'add_word_number_space') {
-      code.push(`s = s.str.replace(r'(\\d+(\\.\\d+)?)', r' \\1 ')`);
+      code.push(`s = s.str.replace(r'(\\d+(\\.\\d+)?)', r' \\1 ', regex=True)`);
     } else if (cleaner === 'drop_repeated_chars') {
       code = code.concat([
         'def drop_repeated_chars(val):',

@@ -1340,30 +1340,35 @@ def clean_code(cleaner, cfg):
     elif cleaner == "drop_punctuation":
         if six.PY3:
             return [
-                "s = s.apply(lambda x: x.translate(str.maketrans('', '', string.punctuation))"
+                "import string\n",
+                "s = s.apply(lambda x: x.translate(str.maketrans('', '', string.punctuation)))",
             ]
-        return ["s = s.apply(lambda x: x.translate(None, string.punctuation))"]
+        return [
+            "import string\n",
+            "s = s.apply(lambda x: x.translate(None, string.punctuation))",
+        ]
     elif cleaner == "stopwords":
         stopwords = cfg.get("stopwords") or []
         return [
             "def clean_stopwords(x):",
-            "\treturn ' '.join([w for w in x.split(' ') if w not in ['{}'])".format(
-                "','".join(stopwords)
+            "\treturn ' '.join([w for w in x.split(' ') if w not in {!r}])".format(
+                list(stopwords)
             ),
             "s = s.apply(clean_stopwords)",
         ]
     elif cleaner == "nltk_stopwords":
         return [
             "import nltk\n",
-            "nltk.download('stopwords')" "nltk.download('punkt')\n",
-            "nltk_stopwords_set = set(nltk.corpus..words('{}'))\n".format(
+            "nltk.download('stopwords')",
+            "nltk.download('punkt')\n",
+            "nltk_stopwords_set = set(nltk.corpus.stopwords.words('{}'))\n".format(
                 cfg.get("language") or "english"
             ),
             "def clean_nltk_stopwords(x):",
             "\treturn ' '.join(",
             "\t\t[w for w in nltk.tokenize.word_tokenize(x) if w not in nltk_stopwords_set]",
             "\t)",
-            "s = s.apply(clean_nltk_stopwords)",
+            "s = s.fillna('').apply(clean_nltk_stopwords)",
         ]
     elif cleaner == "drop_numbers":
         return ["""s = s.str.replace(r'[\\d]+', ''{})""".format(replace_kwargs)]
@@ -1377,17 +1382,17 @@ def clean_code(cleaner, cfg):
             ")",
         ]
     elif cleaner == "drop_all_space":
-        return ["s.str.replace(r'[ ]+', ''{})".format(replace_kwargs)]
+        return ["s = s.str.replace(r'[ ]+', ''{})".format(replace_kwargs)]
     elif cleaner == "drop_repeated_words":
         return [
             "def drop_repeated_words(val):",
             "\tdef _load():",
             "\t\tval_segs = val.split(' ')",
-            "\t\t\tfor i, v2 in enumerate(val_segs):",
-            "\t\t\t\tif i == 0:",
-            "\t\t\t\t\tyield v2",
-            "\t\t\t\telif val_segs[i - 1] != v2:",
-            "\t\t\t\t\tyield v2",
+            "\t\tfor i, v2 in enumerate(val_segs):",
+            "\t\t\tif i == 0:",
+            "\t\t\t\tyield v2",
+            "\t\t\telif val_segs[i - 1] != v2:",
+            "\t\t\t\tyield v2",
             "\treturn ' '.join(list(_load()))",
             "s = s.apply(drop_repeated_words)",
         ]

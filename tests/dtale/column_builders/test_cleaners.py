@@ -1,9 +1,12 @@
 # coding=utf-8
+import sys
+
+import mock
 import pandas as pd
 import pytest
 import six
 
-from dtale.column_builders import ColumnBuilder, clean_code
+from dtale.column_builders import ColumnBuilder, clean_code, get_cleaner_configs
 from tests.dtale import build_data_inst
 from tests.dtale.column_builders.test_column_builders import verify_builder
 
@@ -270,3 +273,30 @@ def test_replace_hyphen_exported_code():
     scope = dict(df=df.copy(), pd=pd)
     exec("\n".join(builder.build_code()), scope)
     assert list(scope["df"]["Col"]) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "cleaners",
+    [[cleaner["value"]] for cleaner in get_cleaner_configs()]
+    + [[cleaner["value"] for cleaner in get_cleaner_configs()]],
+    ids=lambda cleaners: cleaners[0] if len(cleaners) == 1 else "all",
+)
+def test_exported_code(cleaners, monkeypatch):
+    # nltk and its data aren't needed to check that the exported code does the same as the cleaner
+    nltk = mock.MagicMock()
+    nltk.corpus.stopwords.words.return_value = ["do"]
+    nltk.tokenize.word_tokenize.side_effect = lambda value: value.split()
+    monkeypatch.setitem(sys.modules, "nltk", nltk)
+
+    vals = ["Aa  do do, it's b-c 12.5 x_y", "  ", "BBerlin!"]
+    if six.PY3:
+        vals.append("café — 東京")
+    df = pd.DataFrame(dict(foo=vals))
+    build_data_inst({"1": df})
+    cfg = dict(col="foo", cleaners=cleaners, stopwords=["do", "it's"], caseType="upper")
+    builder = ColumnBuilder("1", "cleaning", "Col", cfg)
+
+    scope = dict(df=df.copy(), pd=pd)
+    exec("\n".join(builder.build_code()), scope)
+    assert list(scope["df"]["Col"]) == list(builder.build_column())
