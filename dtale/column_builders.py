@@ -832,6 +832,16 @@ class TransformColumnBuilder(object):
         return "df.loc[:, '{name}'] = {code}".format(name=self.name, code=code)
 
 
+def winsorize_series(s, **kwargs):
+    # mstats.winsorize sorts missing values above all others, so they would use up the upper limit
+    # and be overwritten with real values
+    result = s.copy()
+    valid = s.notnull()
+    if valid.any():
+        result[valid] = mstats.winsorize(s[valid].values, **kwargs)
+    return result
+
+
 class WinsorizeColumnBuilder(object):
     def __init__(self, name, cfg):
         self.name = name
@@ -847,13 +857,11 @@ class WinsorizeColumnBuilder(object):
             if self.cfg.get(k) is not None
         }
         if len(group or []):
-
-            def winsorize_series(group):
-                return mstats.winsorize(group, **kwargs)
-
-            winsorized_data = data.groupby(group)[col].transform(winsorize_series)
+            winsorized_data = data.groupby(group)[col].transform(
+                winsorize_series, **kwargs
+            )
         else:
-            winsorized_data = mstats.winsorize(data[col], **kwargs)
+            winsorized_data = winsorize_series(data[col], **kwargs)
         return pd.Series(winsorized_data, index=data.index, name=self.name)
 
     def build_code(self):
@@ -871,25 +879,26 @@ class WinsorizeColumnBuilder(object):
             winsorize_params = ", {}".format(", ".join(winsorize_params))
         else:
             winsorize_params = ""
+        code = (
+            "\nfrom scipy.stats import mstats\n\n"
+            "def winsorize_series(s):\n"
+            "\tresult = s.copy()\n"
+            "\tvalid = s.notnull()\n"
+            "\tif valid.any():\n"
+            "\t\tresult[valid] = mstats.winsorize(s[valid].values{params})\n"
+            "\treturn result\n\n"
+        ).format(params=winsorize_params)
         if len(group or []):
-            code = (
-                "\nfrom scipy.stats import mstats\n\n"
-                "def winsorize_series(group):\n"
-                "\treturn mstats.winsorize(group{params})\n\n"
+            code += (
                 "winsorized_data = data.groupby(['{group}'])['{col}'].transform(winsorize_series)\n"
-                "winsorized_data = pd.Series(winsorized_data, index=data.index, name='{name}')"
-            ).format(
-                params=winsorize_params,
-                col=col,
-                group="', '".join(group),
-                name=self.name,
-            )
+            ).format(group="', '".join(group), col=col)
         else:
-            code = (
-                "\nfrom scipy.stats import mstats\n\n"
-                "winsorized_data = mstats.winsorize(data['{col}']{params})\n"
-                "winsorized_data = pd.Series(winsorized_data, index=data.index, name='{name}')"
-            ).format(params=winsorize_params, col=col, name=self.name)
+            code += "winsorized_data = winsorize_series(data['{col}'])\n".format(
+                col=col
+            )
+        code += "winsorized_data = pd.Series(winsorized_data, index=data.index, name='{name}')".format(
+            name=self.name
+        )
         return [code, "df.loc[:, '{name}'] = winsorized_data".format(name=self.name)]
 
 
