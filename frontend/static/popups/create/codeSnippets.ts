@@ -142,7 +142,7 @@ export const buildCleaningCode = (cfg: CleaningConfig): CreateColumnCodeSnippet 
         "s = s.str.replace('[' + hidden_chars + ']+', '', regex=True)",
       ]);
     } else if (cleaner === 'replace_hyphen_w_space') {
-      code.push("s = s.str.replacer(s.str.replace(r'[‐᠆﹣－⁃−\\-]+', ' ')");
+      code.push("s = s.str.replace(r'[‐᠆﹣－⁃−\\-]+', ' ', regex=True)");
     }
   });
   return code;

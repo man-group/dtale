@@ -1420,7 +1420,7 @@ def clean_code(cleaner, cfg):
             "s = s.str.replace('[' + hidden_chars + ']+', ''{})".format(replace_kwargs),
         ]
     elif cleaner == "replace_hyphen_w_space":
-        return "s = s.str.replace(r'[‐᠆﹣－⁃−-]+', ' '{})".format(replace_kwargs)
+        return ["s = s.str.replace(r'[‐᠆﹣－⁃−-]+', ' '{})".format(replace_kwargs)]
     return []
 
 
@@ -1438,7 +1438,7 @@ class CleaningColumnBuilder(object):
 
     def build_code(self):
         col, cleaners = (self.cfg.get(p) for p in ["col", "cleaners"])
-        code = ["s= ddf['{col}']".format(col=col)]
+        code = ["s = df['{col}']".format(col=col)]
         for cleaner in cleaners:
             code += clean_code(cleaner, self.cfg)
         code.append(
