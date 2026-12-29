@@ -959,15 +959,28 @@ def format_data(data, inplace=False, drop_index=False):
         if not len(index):
             index = ["index"]
 
+    # A default, unnamed RangeIndex carries no information, so drop it during
+    # the reset instead of dropping a column named "index" afterwards: such
+    # a column may be user data, and reset_index() would rename the generated
+    # column to "level_0", leaving the user's column to be dropped instead.
+    drop_generated = drop and not data.index.name
+    # Keep the historical behaviour of removing an "index" column that merely
+    # repeats the default RangeIndex values.
+    index_col_is_range = (
+        drop_generated
+        and list(data.columns).count("index") == 1
+        and data["index"].tolist() == list(range(len(data)))
+    )
+
     if inplace:
-        data.reset_index(inplace=True, drop=drop_index)
+        data.reset_index(inplace=True, drop=drop_index or drop_generated)
     else:
-        data = data.reset_index(drop=drop_index)
+        data = data.reset_index(drop=drop_index or drop_generated)
 
     if drop_index:
         index = []
 
-    if drop:
+    if (drop and not drop_generated) or index_col_is_range:
         if inplace:
             data.drop("index", axis=1, errors="ignore", inplace=True)
         else:
