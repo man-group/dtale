@@ -474,3 +474,32 @@ def test_replace():
     cfg = {"col": "A", "search": "_bar", "replacement": "_baz"}
     builder = ColumnBuilder(data_id, column_type, "A_replace", cfg)
     verify_builder(builder, lambda col: col.values[0] == "foo_baz")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "cfg,counts",
+    [
+        # the two bins in the middle are empty
+        (dict(operation="cut", bins="4"), [4, 0, 0, 1]),
+        (dict(operation="cut", bins="4", labels="a,b,it's,d"), [4, 0, 0, 1]),
+        (dict(operation="qcut", bins="2"), [3, 2]),
+        (dict(operation="qcut", bins="2", labels="1,2"), [3, 2]),
+    ],
+)
+def test_bins(cfg, counts):
+    df = pd.DataFrame(dict(a=[1, 2, 3, 4, 100, np.nan]))
+    data_id = "1"
+    build_data_inst({data_id: df})
+    builder = ColumnBuilder(data_id, "bins", "b", dict(col="a", **cfg))
+    column = builder.build_column()
+
+    # the counts of the tester match its labels and the values of the new column
+    test_counts, labels = builder.builder.build_test(df)
+    assert test_counts == counts
+    assert [int((column == label).sum()) for label in labels] == counts
+
+    # the exported code creates the same column
+    scope = dict(df=df.copy(), pd=pd)
+    exec(builder.build_code(), scope)
+    pd.testing.assert_series_equal(scope["df"]["b"], column)
