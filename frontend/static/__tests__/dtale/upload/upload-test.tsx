@@ -1,4 +1,4 @@
-import { act, fireEvent, getByTestId, screen } from '@testing-library/react';
+import { act, fireEvent, getByTestId, screen, waitFor } from '@testing-library/react';
 
 import * as windowUtils from '../../../location';
 
@@ -144,7 +144,8 @@ describe('Upload', () => {
       await fireEvent.click(getByTestId(document.body, 'csv-options-cancel'));
     });
     expect(spies.uploadSpy).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('csv-options-body')).toBeNull();
+    // the modal is only removed once its closing transition has ended
+    await waitFor(() => expect(screen.queryByTestId('csv-options-body')).toBeNull());
   });
 
   describe('web excel uploads', () => {
