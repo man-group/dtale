@@ -1,4 +1,6 @@
 import mock
+import numpy as np
+import pandas as pd
 import pytest
 
 import dtale.charts.utils as chart_utils
@@ -147,3 +149,49 @@ def test_build_agg_data(unittest, rolling_data):
             build_col_def("mean", "1"),
         ],
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "bin_type,expected",
+    [
+        ("width", [9, 1]),  # up to 50 and up to 100
+        ("freq", [5, 5]),
+    ],
+)
+def test_build_base_chart_bins(bin_type, expected):
+    # the missing value has no bin, all other values (also the smallest one) have one
+    group = [0, 1, 2, 3, 4, 5, 6, 7, 8, 100, np.nan]
+    df = pd.DataFrame(dict(x=range(11), y=1.0, g=group))
+
+    output, code = chart_utils.build_base_chart(
+        df,
+        "x",
+        ["y"],
+        group_col=["g"],
+        group_type="bins",
+        bins_val=2,
+        bin_type=bin_type,
+    )
+    counts = {k: len(v["x"]) for k, v in output["data"].items() if "nan" not in k}
+    assert sorted(counts.values(), reverse=True) == expected
+    largest = [k for k, v in output["data"].items() if 9 in v["x"]]
+    assert largest[0].endswith("100.0])")
+
+    # the exported code creates the same groups
+    scope = dict(df=df, pd=pd, np=np)
+    exec("\n".join(code), scope)
+    exported = scope["chart_data"]["g"].value_counts().to_dict()
+    exported = {"(g: {})".format(k): v for k, v in exported.items() if k != "nan"}
+    assert exported == counts
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("bin_type", ["width", "freq"])
+def test_build_base_chart_bins_all_missing(bin_type):
+    df = pd.DataFrame(dict(x=range(3), y=1.0, g=np.nan))
+    with pytest.raises(Exception) as error:
+        chart_utils.build_base_chart(
+            df, "x", ["y"], group_col=["g"], bins_val=2, bin_type=bin_type
+        )
+    assert 'All data for column "g" is NaN!' in str(error.value)
