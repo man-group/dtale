@@ -420,7 +420,7 @@ class NumericFilter(MissingOrPopulatedFilter):
             },
         )
         if cfg_operand in ["=", "ne"]:
-            state = make_list(cfg_val or [])
+            state = make_list(cfg_val)
             if not len(state):
                 return super(NumericFilter, self).handle_missing_or_populated(None)
             # Validate all values are numeric
@@ -492,7 +492,7 @@ class NumericFilter(MissingOrPopulatedFilter):
         )
 
         if cfg_operand in ["=", "ne"]:
-            state = make_list(cfg_val or [])
+            state = make_list(cfg_val)
             if self.cfg.get("meta", {}).get("type") == "float":
                 state = [np.float64(val) for val in state]
             if not len(state):
