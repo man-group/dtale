@@ -1,10 +1,13 @@
 # coding=utf-8
 import pandas as pd
 import pytest
+import six
 
-from dtale.column_builders import ColumnBuilder
+from dtale.column_builders import ColumnBuilder, clean_code
 from tests.dtale import build_data_inst
 from tests.dtale.column_builders.test_column_builders import verify_builder
+
+ZERO_WIDTH_SPACE = six.unichr(0x200B)
 
 
 @pytest.mark.unit
@@ -192,3 +195,24 @@ def test_multiple_cleaners(unittest):
     cfg = {"col": "foo", "cleaners": ["drop_numbers", "space_vals_to_empty"]}
     builder = ColumnBuilder(data_id, column_type, "Col{}".format(++i), cfg)
     verify_builder(builder, lambda col: sum(col == "") == 1 and col.values[0] == "ab")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "cleaner,expected",
+    [
+        ("space_vals_to_empty", ["", "New York", "a" + ZERO_WIDTH_SPACE + "b"]),
+        ("hidden_chars", ["  ", "New York", "ab"]),
+    ],
+)
+def test_cleaners_keep_other_characters(cleaner, expected):
+    df = pd.DataFrame(dict(foo=["  ", "New York", "a" + ZERO_WIDTH_SPACE + "b"]))
+    build_data_inst({"1": df})
+
+    cfg = {"col": "foo", "cleaners": [cleaner]}
+    builder = ColumnBuilder("1", "cleaning", "Col", cfg)
+    verify_builder(builder, lambda col: list(col) == expected)
+
+    scope = dict(s=df["foo"])
+    exec("\n".join(clean_code(cleaner, {})), scope)
+    assert list(scope["s"]) == expected

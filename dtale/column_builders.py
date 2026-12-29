@@ -1291,11 +1291,11 @@ def clean(s, cleaner, cfg):
         case = cfg.get("caseType")
         return getattr(s.str, case)()
     elif cleaner == "space_vals_to_empty":
-        return s.str.replace(r"[ ]+", "", **replace_kwargs)
+        return s.str.replace(r"^[ ]+$", "", **replace_kwargs)
     elif cleaner == "underscore_to_space":
         return s.str.replace("_", " ", **replace_kwargs)
     elif cleaner == "hidden_chars":
-        return s.str.replace(r"[^{}]+".format(printable), "")
+        return s.str.replace(r"[^{}]+".format(printable), "", **replace_kwargs)
     elif cleaner == "replace_hyphen_w_space":
         return s.str.replace(r"[‐᠆﹣－⁃−\-]+", " ", **replace_kwargs)
     return s
@@ -1382,13 +1382,15 @@ def clean_code(cleaner, cfg):
         case = cfg.get("caseType")
         return ["s = s.str.{}()".format(case)]
     elif cleaner == "space_vals_to_empty":
-        return ["s = s.str.replace(r'[ ]+', ''{})".format(replace_kwargs)]
+        return ["s = s.str.replace(r'^[ ]+$', ''{})".format(replace_kwargs)]
     elif cleaner == "underscore_to_space":
         return ["s = s.str.replace('_', ' '{})".format(replace_kwargs)]
     elif cleaner == "hidden_chars":
         return [
-            "printable = r'\\w \\!\"#\\$%&'\\(\\)\\*\\+,\\-\\./:;<»«؛،ـ\\=>\\?@\\[\\\\\\]\\^_\\`\\{\\|\\}~'",
-            "s = s.str.replacer(r'[^{}]+'.format(printable), '')",
+            "printable = {!r}".format(printable),
+            "s = s.str.replace(r'[^{{}}]+'.format(printable), ''{})".format(
+                replace_kwargs
+            ),
         ]
     elif cleaner == "replace_hyphen_w_space":
         return "s = s.str.replace(r'[‐᠆﹣－⁃−-]+', ' '{})".format(replace_kwargs)
