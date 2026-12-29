@@ -53,6 +53,27 @@ def test_correlation_analysis(unittest, rolling_data):
 
 
 @pytest.mark.unit
+def test_correlation_analysis_missing_values():
+    import dtale.views as views
+
+    df = pd.DataFrame(
+        dict(
+            a=[1.0, 2.0, 3.0, 4.0, np.nan],
+            b=[2.0, 4.0, 6.0, 8.0, 0.0],
+            c=["v", "w", "x", "y", "z"],
+        )
+    )
+    with app.test_client() as c:
+        build_data_inst({c.port: df})
+        build_dtypes({c.port: views.build_dtypes_state(df)})
+        response = c.get("/dtale/corr-analysis/{}".format(c.port)).get_json()
+        assert response["column_name"] == "a"
+        assert response["max_score"] == pytest.approx(1.0)
+        ranks = {r["column"]: r["missing"] for r in response["ranks"]}
+        assert ranks == {"a": 1, "b": 0}
+
+
+@pytest.mark.unit
 def test_get_correlations(unittest, test_data, rolling_data):
     import dtale.views as views
 

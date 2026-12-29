@@ -164,13 +164,15 @@ class HistogramAnalysis(object):
             "".join(["{0:.", "{}".format(decimals), "f}"]).format(lbl)
             for lbl in hist_labels[1:]
         ]
-        while len(set(labels)) < len(labels) or decimals > 10:
+        while len(set(labels)) < len(labels) and decimals < 10:
             decimals += 1
             labels = [
                 "".join(["{0:.", "{}".format(decimals), "f}"]).format(lbl)
                 for lbl in hist_labels[1:]
             ]
-
+        if len(set(labels)) < len(labels):
+            # the bins are too narrow for fixed-point labels, so use the shortest exact ones
+            labels = [repr(float(lbl)) for lbl in hist_labels[1:]]
         return dict(labels=labels, data=hist_data), hist_labels
 
     def build(self, parent):

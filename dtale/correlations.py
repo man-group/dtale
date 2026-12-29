@@ -30,7 +30,7 @@ def get_col_groups(data_id, data):
 
 def build_matrix(data_id, data, cols, code_formatting_vars=None):
     if data[cols].isnull().values.any():
-        data = data.corr(method="pearson")
+        data = data[cols].corr(method="pearson")
         code = build_code_export(data_id)
         code.append(
             (

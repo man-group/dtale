@@ -932,6 +932,40 @@ def test_toggle_outlier_filter(unittest):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("scale", [1, 0.001, 0.0001, 0.0000001])
+def test_outlier_filter_selects_reported_outliers(scale):
+    """The outlier filter should select the rows reported as outliers no matter how small the values are."""
+    import dtale.views as views
+    from dtale.query import run_query
+
+    # the bounds for these values are -10.5 & 11.5 so the outliers are the first & last rows
+    vals = [-30, -10.2, -3, -2, -1, 0, 1, 2, 3, 4, 11.2, 30]
+    df = pd.DataFrame({"a": [val * scale for val in vals]})
+    df, _ = views.format_data(df)
+    with app.test_client() as c:
+        build_data_inst({c.port: df})
+        build_dtypes({c.port: views.build_dtypes_state(df)})
+        build_settings({c.port: {}})
+        params = dict(col="a")
+        resp = c.get("/dtale/outliers/{}".format(c.port), query_string=params)
+        outliers = resp.get_json()
+        assert len(outliers["outliers"]) == 2
+
+        resp = c.get(
+            "/dtale/toggle-outlier-filter/{}".format(c.port), query_string=params
+        )
+        query = resp.get_json()["outlierFilters"]["a"]["query"]
+        assert query == outliers["query"]
+        assert list(run_query(df, query).index) == [0, 11]
+
+        resp = c.get(
+            "/dtale/data/{}".format(c.port),
+            query_string=dict(ids=json.dumps(["0-{}".format(len(df))])),
+        )
+        assert resp.get_json()["total"] == 2
+
+
+@pytest.mark.unit
 def test_update_visibility(unittest):
     from dtale.views import build_dtypes_state
 
