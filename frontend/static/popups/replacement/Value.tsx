@@ -61,7 +61,8 @@ export const buildCode = (col: string, colType: string, cfgs: ValueConfig[]): Cr
     } else if (type === ValueConfigType.RAW) {
       replacements.push(`\t${valStr}: ${valConverter(replace, colType)},`);
     } else {
-      colReplacements.push(`s = np.where(s == ${valStr}, data['${replace}'], s)`);
+      const matches = valStr === 'np.nan' ? 's.isnull()' : `s == ${valStr}`;
+      colReplacements.push(`s = s.mask(${matches}, df['${replace}'])`);
     }
   });
   if (replacements.length) {

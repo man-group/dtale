@@ -34,12 +34,17 @@ export const buildCode = (cfg: WinsorizeConfig): CreateColumnCodeSnippet => {
   }
   const winsorizeParamsStr = `, ${winsorizeParams.join(', ')}`;
   const code = ['from scipy.stats import mstats\n'];
+  // missing values are left out, otherwise they would use up the upper limit and be overwritten
+  code.push('def winsorize_series(s):');
+  code.push('\tresult = s.copy()');
+  code.push('\tvalid = s.notnull()');
+  code.push('\tif valid.any():');
+  code.push(`\t\tresult[valid] = mstats.winsorize(s[valid].values${winsorizeParamsStr})`);
+  code.push('\treturn result\n');
   if (!!cfg.group?.length) {
-    code.push('def winsorize_series(group):');
-    code.push(`\treturn mstats.winsorize(group${winsorizeParamsStr})\n`);
     code.push(`df.groupby(['${cfg.group?.join("', '")}'])['${cfg.col}'].transform(winsorize_series)\n`);
   } else {
-    code.push(`mstats.winsorize(df['${cfg.col}']${winsorizeParamsStr})`);
+    code.push(`winsorize_series(df['${cfg.col}'])`);
   }
   return code;
 };

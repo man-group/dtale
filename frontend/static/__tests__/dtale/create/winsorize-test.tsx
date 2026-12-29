@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import selectEvent from 'react-select-event';
 
 import { CreateColumnType } from '../../../popups/create/CreateColumnState';
-import { validateWinsorizeCfg } from '../../../popups/create/CreateWinsorize';
+import { buildCode, validateWinsorizeCfg } from '../../../popups/create/CreateWinsorize';
 import { FakeMouseEvent, selectOption, mockT as t } from '../../test-utils';
 
 import * as TestSupport from './CreateColumn.test.support';
@@ -85,6 +85,25 @@ describe('CreateWinsorize', () => {
       name: 'col1_winsorize',
       type: CreateColumnType.WINSORIZE,
     });
+  });
+
+  it('builds code which leaves out missing values', () => {
+    const helper = [
+      'from scipy.stats import mstats\n',
+      'def winsorize_series(s):',
+      '\tresult = s.copy()',
+      '\tvalid = s.notnull()',
+      '\tif valid.any():',
+      '\t\tresult[valid] = mstats.winsorize(s[valid].values, limits=[0.1, 0.2], inclusive=[True, False])',
+      '\treturn result\n',
+    ];
+    const cfg = { col: 'col1', limits: [0.1, 0.2], inclusive: [true, false] };
+    expect(buildCode(cfg)).toStrictEqual([...helper, "winsorize_series(df['col1'])"]);
+    expect(buildCode({ ...cfg, group: ['col2', 'col3'] })).toStrictEqual([
+      ...helper,
+      "df.groupby(['col2', 'col3'])['col1'].transform(winsorize_series)\n",
+    ]);
+    expect(buildCode({ limits: [0.1, 0.1], inclusive: [] })).toBeUndefined();
   });
 
   it('validates configuration', () => {
