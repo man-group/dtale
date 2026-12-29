@@ -1,6 +1,5 @@
 import copy
 
-import numpy as np
 import pandas as pd
 from pandas.tseries.offsets import Day
 
@@ -776,61 +775,27 @@ def build_base_chart(
         for col in make_list(group_col):
             classifier = classify_type(find_dtype(data[col]))
             if classifier == "F" or (classifier == "I" and group_type == "bins"):
+                if data[col].isnull().all():
+                    continue  # nothing to bin, see check_all_nan below
                 if bin_type == "width":
-                    kwargs = (
-                        {"duplicates": "drop"}
-                        if pandas_util.check_pandas_version("0.23.0")
-                        else {}
-                    )
-
-                    pandas_util.assign_col_data(
-                        data,
-                        col,
-                        pd.qcut(data[col], q=bins_val, **kwargs).astype("str"),
-                    )
-                    kwargs_str = (
-                        ', duplicates="drop"'
-                        if pandas_util.check_pandas_version("0.23.0")
-                        else ""
-                    )
-                    code.append(
-                        (
-                            "chart_data.loc[:, '{col}'] = pd.qcut(chart_data['{col}'], q={bins}{kwargs})"
-                        ).format(col=col, bins=bins_val, kwargs=kwargs_str)
-                    )
+                    bin_data = pd.cut(data[col], bins=bins_val)
+                    bin_code = "pd.cut(chart_data['{col}'], bins={bins})"
                 else:
-                    bins_data = data[col].dropna()
-                    npt = len(bins_data)
-                    equal_freq_bins = np.interp(
-                        np.linspace(0, npt, bins_val + 1),
-                        np.arange(npt),
-                        np.sort(bins_data),
+                    # quantiles can repeat if there are many equal values
+                    qcut_kwargs, qcut_code = {}, ""
+                    if pandas_util.check_pandas_version("0.23.0"):
+                        qcut_kwargs, qcut_code = (
+                            {"duplicates": "drop"},
+                            ', duplicates="drop"',
+                        )
+                    bin_data = pd.qcut(data[col], q=bins_val, **qcut_kwargs)
+                    bin_code = "pd.qcut(chart_data['{col}'], q={bins}" + qcut_code + ")"
+                pandas_util.assign_col_data(data, col, bin_data.astype("str"))
+                code.append(
+                    ("chart_data['{col}'] = " + bin_code + ".astype('str')").format(
+                        col=col, bins=bins_val
                     )
-                    kwargs = (
-                        {"duplicates": "drop"}
-                        if pandas_util.check_pandas_version("0.23.0")
-                        else {}
-                    )
-                    pandas_util.assign_col_data(
-                        data,
-                        col,
-                        pd.cut(data[col], bins=equal_freq_bins, **kwargs).astype("str"),
-                    )
-                    cut_kwargs_str = (
-                        ', duplicates="drop"'
-                        if pandas_util.check_pandas_version("0.23.0")
-                        else ""
-                    )
-                    code.append(
-                        (
-                            "bins_data = data['{col}'].dropna()\n"
-                            "npt = len(bins_data)\n"
-                            "equal_freq_bins = np.interp(np.linspace(0, npt, {bins}), np.arange(npt), "
-                            "np.sort(bins_data))\n"
-                            "chart_data.loc[:, '{col}'] = pd.cut(chart_data['{col}'], bins=equal_freq_bins"
-                            "{cut_kwargs})"
-                        ).format(col=col, bins=bins_val + 1, cut_kwargs=cut_kwargs_str)
-                    )
+                )
 
         main_group = group_col
         if animate_by is not None:
