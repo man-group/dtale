@@ -106,6 +106,30 @@ def test_winsorize():
 
 
 @pytest.mark.unit
+def test_winsorize_missing_values():
+    values = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 100.0, np.nan, np.nan]
+    expected = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 8.0, 8.0, np.nan, np.nan]
+    missing = [np.nan] * len(values)
+    df = pd.DataFrame(
+        dict(a=values + missing, b=["x"] * len(values) + ["y"] * len(values))
+    )
+    build_data_inst({"1": df})
+
+    for group in [None, ["b"]]:
+        cfg = {"col": "a", "group": group, "limits": [0.0, 0.2]}
+        builder = ColumnBuilder("1", "winsorize", "Col", cfg)
+        verify_builder(
+            builder,
+            lambda col: np.array_equal(
+                col.fillna(-1), pd.Series(expected + missing).fillna(-1)
+            ),
+        )
+        scope = dict(pd=pd, data=df)
+        exec(builder.build_code()[0], scope)
+        pd.testing.assert_series_equal(scope["winsorized_data"], builder.build_column())
+
+
+@pytest.mark.unit
 def test_zscore_normalize():
     def _data():
         for i in range(100):
