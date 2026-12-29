@@ -26,7 +26,12 @@ describe('CreateReplacement buildCode tests', () => {
     code = buildValueCode('foo', 'float', [{ type: ValueConfigType.RAW, value: 1.5, replace: 1.0 }]);
     expect(code).toStrictEqual(["s = df['foo']", 's = s.replace({', '\t1.5: 1,', '})']);
     code = buildValueCode('foo', 'float', [{ type: ValueConfigType.COL, value: 1.5, replace: 'a' }]);
-    expect(code).toStrictEqual(["s = df['foo']", "s = np.where(s == 1.5, data['a'], s)"]);
+    expect(code).toStrictEqual(["s = df['foo']", "s = s.mask(s == 1.5, df['a'])"]);
+    code = buildValueCode('foo', 'string', [
+      { type: ValueConfigType.COL, value: 'nan', replace: 'a' },
+      { type: ValueConfigType.COL, value: 'x', replace: 'b' },
+    ]);
+    expect(code).toStrictEqual(["s = df['foo']", "s = s.mask(s.isnull(), df['a'])", "s = s.mask(s == 'x', df['b'])"]);
     code = buildValueCode('foo', 'float', [{ type: ValueConfigType.AGG, value: 1.5, replace: 'median' }]);
     expect(code).toStrictEqual(["s = df['foo']", 's = s.replace({', "\t1.5: getattr(df['foo'], 'median')(),", '})']);
   });

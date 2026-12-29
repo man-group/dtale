@@ -12,6 +12,13 @@ describe('buildCleaningCode', () => {
     ]);
   });
 
+  it('replaces hyphens with spaces', () => {
+    expect(buildCode(CleanerType.REPLACE_HYPHEN_W_SPACE)).toEqual([
+      "s = df['foo']",
+      "s = s.str.replace(r'[‐᠆﹣－⁃−\\-]+', ' ', regex=True)",
+    ]);
+  });
+
   it('removes control and format characters', () => {
     expect(buildCode(CleanerType.HIDDEN_CHARS)).toEqual([
       "s = df['foo']",

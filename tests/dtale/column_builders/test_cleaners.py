@@ -254,3 +254,19 @@ def test_hidden_chars_removes_control_and_format_chars(dtype):
     vals = [six.u("caf\u00e9") + char + "\tb" for char in six.u(chars).split(" ")]
     expected = [six.u("caf\u00e9\tb")] * len(vals)
     assert run_hidden_chars(vals, dtype) == expected
+
+
+@pytest.mark.unit
+def test_replace_hyphen_exported_code():
+    vals, expected = ["a-b", "g--h"], ["a b", "g h"]
+    if six.PY3:
+        vals, expected = vals + ["c—d–e−f"], expected + ["c—d–e f"]
+    df = pd.DataFrame(dict(foo=vals))
+    build_data_inst({"1": df})
+    cfg = {"col": "foo", "cleaners": ["replace_hyphen_w_space"]}
+    builder = ColumnBuilder("1", "cleaning", "Col", cfg)
+    verify_builder(builder, lambda col: list(col) == expected)
+
+    scope = dict(df=df.copy(), pd=pd)
+    exec("\n".join(builder.build_code()), scope)
+    assert list(scope["df"]["Col"]) == expected
