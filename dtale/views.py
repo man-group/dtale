@@ -2489,17 +2489,18 @@ def calc_outlier_range(s):
 
 
 def build_outlier_query(iqr_lower, iqr_upper, min_val, max_val, column):
+    # the bounds are not rounded so that the filter selects the same rows that are reported as outliers
     queries = []
     if iqr_lower > min_val:
         queries.append(
-            "{column} < {lower}".format(
-                column=build_col_key(column), lower=json_float(iqr_lower)
+            "{column} < {lower!r}".format(
+                column=build_col_key(column), lower=float(iqr_lower)
             )
         )
     if iqr_upper < max_val:
         queries.append(
-            "{column} > {upper}".format(
-                column=build_col_key(column), upper=json_float(iqr_upper)
+            "{column} > {upper!r}".format(
+                column=build_col_key(column), upper=float(iqr_upper)
             )
         )
     return "(({}))".format(") or (".join(queries)) if len(queries) > 1 else queries[0]
