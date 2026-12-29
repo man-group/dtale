@@ -401,3 +401,21 @@ def test_get_column_analysis_frequency(unittest):
                 "b": [3, 4, 5, 6],
             },
         )
+
+
+@pytest.mark.unit
+def test_histogram_with_narrow_bins():
+    import dtale.views as views
+
+    df = pd.DataFrame(dict(a=np.linspace(0, 1e-12, 50)))
+    with app.test_client() as c:
+        build_data_inst({c.port: df})
+        build_dtypes({c.port: views.build_dtypes_state(df)})
+        build_settings({c.port: {}})
+        response = c.get(
+            "/dtale/column-analysis/{}".format(c.port), query_string=dict(col="a")
+        ).get_json()
+        counts, edges = np.histogram(df["a"], bins=20)
+        assert response["data"] == list(counts)
+        assert len(set(response["labels"])) == 20
+        assert [float(label) for label in response["labels"]] == list(edges[1:])

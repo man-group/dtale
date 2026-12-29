@@ -1,9 +1,5 @@
 ## Changelog
 
-### 3.23.1 (unreleased)
-* Use the selected smoothing parameter in the Hodrick-Prescott filter instead of always applying 1600
-* Fix the binning of chart groups: "Equal Width" created bins with an equal amount of values, "Equal Frequency" left out the smallest value, and the exported code failed
-
 ### 3.23.0 (2026-12-15)
 * [#960](https://github.com/man-group/dtale/issues/960): generate the Flask `SECRET_KEY` with a cryptographically secure random source
 * Fix Gage R&R operator-by-part variance, which divided by the number of parts instead of the number of replicate measurements and so understated the interaction by a factor of r / p

@@ -106,6 +106,30 @@ def test_winsorize():
 
 
 @pytest.mark.unit
+def test_winsorize_missing_values():
+    values = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 100.0, np.nan, np.nan]
+    expected = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 8.0, 8.0, np.nan, np.nan]
+    missing = [np.nan] * len(values)
+    df = pd.DataFrame(
+        dict(a=values + missing, b=["x"] * len(values) + ["y"] * len(values))
+    )
+    build_data_inst({"1": df})
+
+    for group in [None, ["b"]]:
+        cfg = {"col": "a", "group": group, "limits": [0.0, 0.2]}
+        builder = ColumnBuilder("1", "winsorize", "Col", cfg)
+        verify_builder(
+            builder,
+            lambda col: np.array_equal(
+                col.fillna(-1), pd.Series(expected + missing).fillna(-1)
+            ),
+        )
+        scope = dict(pd=pd, data=df)
+        exec(builder.build_code()[0], scope)
+        pd.testing.assert_series_equal(scope["winsorized_data"], builder.build_column())
+
+
+@pytest.mark.unit
 def test_zscore_normalize():
     def _data():
         for i in range(100):
@@ -450,3 +474,32 @@ def test_replace():
     cfg = {"col": "A", "search": "_bar", "replacement": "_baz"}
     builder = ColumnBuilder(data_id, column_type, "A_replace", cfg)
     verify_builder(builder, lambda col: col.values[0] == "foo_baz")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "cfg,counts",
+    [
+        # the two bins in the middle are empty
+        (dict(operation="cut", bins="4"), [4, 0, 0, 1]),
+        (dict(operation="cut", bins="4", labels="a,b,it's,d"), [4, 0, 0, 1]),
+        (dict(operation="qcut", bins="2"), [3, 2]),
+        (dict(operation="qcut", bins="2", labels="1,2"), [3, 2]),
+    ],
+)
+def test_bins(cfg, counts):
+    df = pd.DataFrame(dict(a=[1, 2, 3, 4, 100, np.nan]))
+    data_id = "1"
+    build_data_inst({data_id: df})
+    builder = ColumnBuilder(data_id, "bins", "b", dict(col="a", **cfg))
+    column = builder.build_column()
+
+    # the counts of the tester match its labels and the values of the new column
+    test_counts, labels = builder.builder.build_test(df)
+    assert test_counts == counts
+    assert [int((column == label).sum()) for label in labels] == counts
+
+    # the exported code creates the same column
+    scope = dict(df=df.copy(), pd=pd)
+    exec(builder.build_code(), scope)
+    pd.testing.assert_series_equal(scope["df"]["b"], column)

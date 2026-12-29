@@ -239,6 +239,28 @@ def test_numeric_filter_operators():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("value", [0, 0.0, -0.0, "0", [0]])
+def test_numeric_filter_zero(value):
+    df = pd.DataFrame(dict(foo=[-1.5, 0.0, 0.0, 2.5]))
+
+    cfg = dict(operand="=", value=value, type="float")
+    fltr = NumericFilter("foo", "F", cfg).build_filter()
+    assert run_query(df, fltr["query"])["foo"].tolist() == [0.0, 0.0]
+
+    cfg = dict(operand="ne", value=value, type="float")
+    fltr = NumericFilter("foo", "F", cfg).build_filter()
+    assert run_query(df, fltr["query"])["foo"].tolist() == [-1.5, 2.5]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", [None, []])
+def test_numeric_filter_without_value(value):
+    for operand in ["=", "ne"]:
+        cfg = dict(operand=operand, value=value, type="float")
+        assert NumericFilter("foo", "F", cfg).build_filter() is None
+
+
+@pytest.mark.unit
 def test_missing_or_populated_filter():
     # Test missing filter
     cfg = dict(missing=True, type="string")
