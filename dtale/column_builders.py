@@ -1,4 +1,5 @@
 # coding=utf-8
+import json
 import random
 import six
 import string
@@ -301,7 +302,11 @@ class BinsColumnBuilder(object):
             bin_data = pd.cut(data[col], bins=bins)
         else:
             bin_data = pd.qcut(data[col], q=bins)
-        counts = [int(c) for c in bin_data.groupby(bin_data.cat.codes).count().values]
+        # one count per bin, also for empty bins, and without the missing values (code -1)
+        counts = bin_data.cat.codes.value_counts()
+        counts = [
+            int(counts.get(code, 0)) for code in range(len(bin_data.cat.categories))
+        ]
         if labels:
             labels = labels.split(",")
         else:
@@ -321,13 +326,16 @@ class BinsColumnBuilder(object):
             )
         else:
             bins_code.append(
-                "{name}_data = pd.qcut(df['{col}'], bins={bins})".format(
+                "{name}_data = pd.qcut(df['{col}'], q={bins})".format(
                     name=self.name, col=col, bins=bins
                 )
             )
         if labels:
             labels_str = ", ".join(
-                ["{}: {}".format(idx, cat) for idx, cat in enumerate(labels.split(","))]
+                [
+                    "{}: {}".format(idx, json.dumps(cat))
+                    for idx, cat in enumerate(labels.split(","))
+                ]
             )
             labels_str = "{" + labels_str + "}"
             bins_code.append(
@@ -335,7 +343,9 @@ class BinsColumnBuilder(object):
             )
         else:
             bins_code.append(
-                "{name}_cats = {idx: str(cat) for idx, cat in enumerate({name}_data.cat.categories)}"
+                "{name}_cats = {{idx: str(cat) for idx, cat in enumerate({name}_data.cat.categories)}}".format(
+                    name=self.name
+                )
             )
         s_str = "df.loc[:, '{name}'] = pd.Series({name}_data.cat.codes.map({name}_cats), index=df.index, name='{name}')"
         bins_code.append(s_str.format(name=self.name))

@@ -2,6 +2,7 @@
 
 ### 3.23.1 (unreleased)
 * Use the selected smoothing parameter in the Hodrick-Prescott filter instead of always applying 1600
+* Fix the bins column builder: its preview showed the counts next to the wrong bins if there were missing values or empty bins, and its exported code failed
 
 ### 3.23.0 (2026-12-15)
 * [#960](https://github.com/man-group/dtale/issues/960): generate the Flask `SECRET_KEY` with a cryptographically secure random source
