@@ -37,7 +37,7 @@ corr_cols = [
 ]
 corr_data = df[corr_cols]
 corr_data = np.corrcoef(corr_data.values, rowvar=False)
-corr_data = pd.DataFrame(corr_data, columns=[corr_cols], index=[corr_cols])
+corr_data = pd.DataFrame(corr_data, columns=corr_cols, index=corr_cols)
 corr_data.index.name = str('column')
 corr_data = corr_data.reset_index()"""
 
@@ -241,8 +241,9 @@ elif list(df.columns).count('index') == 1 and df['index'].tolist() == list(range
 \tdf = df.drop('index', axis=1)
 df.columns = [str(c) for c in df.columns]  # update columns to strings in case they are numbers
 
-corr_ts = df.groupby('date')['foo', 'bar'].corr(method='pearson')
+corr_ts = df.groupby('date')[['foo', 'bar']].corr(method='pearson')
 corr_ts.index.names = ['date', 'column']
+corr_ts = corr_ts.reset_index()
 corr_ts = corr_ts[corr_ts.column == 'foo'][['date', 'bar']]
 
 corr_ts.columns = ['date', 'corr']"""
@@ -399,7 +400,7 @@ elif list(df.columns).count('index') == 1 and df['index'].tolist() == list(range
 df.columns = [str(c) for c in df.columns]  # update columns to strings in case they are numbers
 
 scatter_data = df[df['date'] == '2000-01-01']
-scatter_data = scatter_data['foo', 'bar'].dropna(how='any')
+scatter_data = scatter_data[['foo', 'bar']].dropna(how='any')
 scatter_data['_corr_index'] = scatter_data.index
 s0 = scatter_data['foo']
 s1 = scatter_data['bar']
@@ -408,7 +409,7 @@ spearman = s0.corr(s1, method='spearman')
 
 import ppscore
 
-pps = ppscore.score(data, 'foo', 'bar')
+pps = ppscore.score(scatter_data, 'foo', 'bar')
 only_in_s0 = len(scatter_data[scatter_data['foo'].isnull()])
 only_in_s1 = len(scatter_data[scatter_data['bar'].isnull()])"""
 
@@ -559,3 +560,115 @@ def test_get_scatter(unittest, rolling_data):
             "name 'missing_col' is not defined",
             "should handle correlations exception",
         )
+
+
+def _export_data():
+    rng = np.random.RandomState(1)
+    df = pd.DataFrame({"c{}".format(i): rng.normal(size=60) for i in range(10)})
+    df["date"] = np.repeat(pd.date_range("2024-01-01", periods=12), 5)
+    df["s"] = list("abc") * 20
+    return df
+
+
+def _load_export_data(c, df):
+    import dtale.views as views
+
+    build_data_inst({c.port: df})
+    build_dtypes({c.port: views.build_dtypes_state(df)})
+
+
+def _run_code(code, df):
+    scope = {"df": df.copy()}
+    exec(code, scope)
+    return scope
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("missing", [False, True])
+@pytest.mark.parametrize("encode_strings", [False, True])
+def test_correlations_code_export(missing, encode_strings):
+    df = _export_data()
+    if missing:
+        df.loc[3, "c1"] = np.nan
+    with app.test_client() as c:
+        _load_export_data(c, df)
+        params = dict(encodeStrings="true") if encode_strings else {}
+        resp = c.get(
+            "/dtale/correlations/{}".format(c.port), query_string=params
+        ).get_json()
+        corr_data = _run_code(resp["code"], df)["corr_data"]
+
+    # more than 8 columns, so that the list of columns is split over two lines
+    expected = pd.DataFrame(resp["data"]).set_index("column").astype("float")
+    assert len(expected) == (13 if encode_strings else 10)
+    pd.testing.assert_frame_equal(
+        corr_data.set_index("column")[expected.columns],
+        expected,
+        check_names=False,
+        check_index_type=False,
+        check_column_type=False,
+        atol=1e-5,
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        dict(rollingWindow="4"),
+        dict(rollingWindow="4", minPeriods="2"),
+        dict(rolling="true", rollingWindow="4"),
+        dict(rolling="true", rollingWindow="4", minPeriods="2"),
+        dict(cols=json.dumps(["c0", "s_a"]), dummyCols=json.dumps(["s"])),
+    ],
+)
+def test_correlations_ts_code_export(params):
+    df = _export_data()
+    if "rolling" in params:
+        df = df.drop_duplicates("date").reset_index(drop=True)
+    with app.test_client() as c:
+        _load_export_data(c, df)
+        resp = c.get(
+            "/dtale/correlations-ts/{}".format(c.port),
+            query_string=dict(
+                dict(cols=json.dumps(["c0", "c1"]), dateCol="date"), **params
+            ),
+        ).get_json()
+        assert resp["success"]
+        corr_ts = _run_code(resp["code"], df)["corr_ts"]
+
+    assert list(corr_ts.columns) == ["date", "corr"]
+    np.testing.assert_allclose(
+        corr_ts["corr"].fillna(0).values, resp["data"]["all"]["corr"], atol=1e-5
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        dict(dateCol="date", index=3),
+        dict(dateCol="date", index=5, rolling="true", window=4),
+    ],
+)
+def test_scatter_code_export(params):
+    df = _export_data()
+    if "rolling" in params:
+        df = df.drop_duplicates("date").reset_index(drop=True)
+    with app.test_client() as c:
+        _load_export_data(c, df)
+        resp = c.get(
+            "/dtale/scatter/{}".format(c.port),
+            query_string=dict(dict(cols=json.dumps(["c0", "c1"])), **params),
+        ).get_json()
+        # ppscore is an optional dependency
+        code = "\n".join(
+            line for line in resp["code"].split("\n") if "ppscore" not in line
+        )
+        scope = _run_code(code, df)
+
+    assert len(scope["scatter_data"]) == resp["stats"]["correlated"]
+    np.testing.assert_allclose(scope["pearson"], resp["stats"]["pearson"])
+    np.testing.assert_allclose(scope["spearman"], resp["stats"]["spearman"])
