@@ -1,5 +1,6 @@
 import json
 import mock
+import pandas as pd
 import pytest
 
 import dtale.global_state as global_state
@@ -184,7 +185,40 @@ def test_loading_data_w_filters(unittest, arcticdb_path, arcticdb):
         response_data = response.get_json()
         unittest.assertEqual(response_data["results"], expected_results)
         unittest.assertEqual(response_data["total"], 1)
-        unittest.assertEqual(response_data["final_query"], "`index` == '20000101'")
+        unittest.assertEqual(
+            response_data["final_query"],
+            "`index` >= '20000101' and `index` < '20000102'",
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("col", ["index", "dt"])
+def test_loading_data_w_date_filter_and_times(col, arcticdb_path, arcticdb):
+    pytest.importorskip("arcticdb")
+    from dtale.views import startup
+
+    dates = ["2000-01-01 12:00", "2000-01-02", "2000-01-02 16:00", "2000-01-03"]
+    dates = pd.DatetimeIndex([pd.Timestamp(d) for d in dates])
+    df = pd.DataFrame(dict(dt=dates, val=[1, 2, 3, 4]), index=dates)
+    arcticdb["dtale"].write("times", df)
+    try:
+        global_state.use_arcticdb_store(uri=arcticdb_path, library="dtale")
+        startup(data="times")
+
+        with app.test_client() as c:
+            cfg = {"type": "date", "start": "20000102", "end": "20000102"}
+            c.get(
+                "/dtale/save-column-filter/dtale%257Ctimes",
+                query_string=dict(col=col, cfg=json.dumps(cfg)),
+            )
+            response = c.get(
+                "/dtale/data/dtale%257Ctimes",
+                query_string=dict(ids=json.dumps(["0-3"])),
+            )
+            results = response.get_json()["results"]
+            assert [results[i]["val"] for i in sorted(results)] == [2, 3]
+    finally:
+        arcticdb["dtale"].delete("times")
 
 
 @pytest.mark.unit

@@ -3615,7 +3615,7 @@ def test_save_column_filter(unittest, custom_data):
         unittest.assertEqual(
             response.get_json()["currFilters"]["date"],
             {
-                "query": "`date` == '20000101'",
+                "query": "`date` >= '20000101' and `date` < '20000102'",
                 "start": "20000101",
                 "end": "20000101",
                 "meta": meta,
@@ -3633,7 +3633,7 @@ def test_save_column_filter(unittest, custom_data):
         unittest.assertEqual(
             response.get_json()["currFilters"]["date"],
             {
-                "query": "`date` >= '20000101' and `date` <= '20000102'",
+                "query": "`date` >= '20000101' and `date` < '20000103'",
                 "start": "20000101",
                 "end": "20000102",
                 "meta": meta,

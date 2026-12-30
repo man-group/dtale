@@ -7,7 +7,7 @@ from six import string_types
 
 import dtale.global_state as global_state
 from dtale.utils import classify_type, find_dtype, format_data, make_list
-from dtale.query import build_col_key
+from dtale.query import build_col_key, get_day_after
 
 # Patterns that could enable code execution via pandas.DataFrame.query()
 _DANGEROUS_PATTERNS = re.compile(
@@ -564,9 +564,17 @@ class DateFilter(MissingOrPopulatedFilter):
         queries = []
         if start:
             queries.append("{} >= '{}'".format(build_col_key(self.column), start))
-        if end:
+        day_after = get_day_after(end) if end else None
+        if day_after is not None:
+            # include the times during the end date
+            queries.append(
+                "{} < '{}'".format(
+                    build_col_key(self.column), day_after.strftime("%Y%m%d")
+                )
+            )
+        elif end:
             queries.append("{} <= '{}'".format(build_col_key(self.column), end))
-        if len(queries) == 2 and start == end:
+        if len(queries) == 2 and start == end and day_after is None:
             queries = ["{} == '{}'".format(build_col_key(self.column), start)]
         if not len(queries):
             return super(DateFilter, self).handle_missing_or_populated(None)
@@ -574,8 +582,6 @@ class DateFilter(MissingOrPopulatedFilter):
         return super(DateFilter, self).handle_missing_or_populated(fltr)
 
     def update_query_builder(self, query_builder):
-        # TODO: need to use datetime.datetime and then for equivalence you need to do (col > input - 1) & (col <= input)
-        # pd.Timestamp('2023-01-04').to_pydatetime() -> to get datetime.datetime
         if self.cfg is None:
             return super(DateFilter, self).update_missing_or_populated_query_builder(
                 query_builder
@@ -585,23 +591,18 @@ class DateFilter(MissingOrPopulatedFilter):
         fltr = dict(start=start, end=end)
         queries = []
         if start:
-            start = (
-                pd.Timestamp(start) - pd.tseries.frequencies.to_offset("1D")
-            ).to_pydatetime()
-            queries.append(query_builder[self.column] > start)
-        if end:
             queries.append(
-                query_builder[self.column] <= pd.Timestamp(end).to_pydatetime()
+                query_builder[self.column] >= pd.Timestamp(start).to_pydatetime()
             )
-        if len(queries) == 2 and start == end:
-            start_start = (
-                pd.Timestamp(start) - pd.tseries.frequencies.to_offset("1D")
-            ).to_pydatetime()
-            start_end = pd.Timestamp(start).to_pydatetime()
-            queries = [
-                (query_builder[self.column] > start_start)
-                & (query_builder[self.column] <= start_end)
-            ]
+        if end:
+            day_after = get_day_after(end)
+            if day_after is not None:
+                # include the times during the end date
+                queries.append(query_builder[self.column] < day_after.to_pydatetime())
+            else:
+                queries.append(
+                    query_builder[self.column] <= pd.Timestamp(end).to_pydatetime()
+                )
         if not len(queries):
             return super(DateFilter, self).handle_missing_or_populated(None)
         if len(queries) == 2:

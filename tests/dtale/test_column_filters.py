@@ -145,27 +145,64 @@ def test_date_filter_build():
     cfg = dict(end="20200201", type="date")
     fltr = DateFilter("date_col", "D", cfg).build_filter()
     assert fltr is not None
-    assert "<=" in fltr["query"]
-    assert "20200201" in fltr["query"]
+    assert fltr["query"] == "`date_col` < '20200202'"
+    assert fltr["end"] == "20200201"
 
     # With both start and end
     cfg = dict(start="20200101", end="20200201", type="date")
     fltr = DateFilter("date_col", "D", cfg).build_filter()
     assert fltr is not None
-    assert ">=" in fltr["query"]
-    assert "<=" in fltr["query"]
-    assert " and " in fltr["query"]
+    assert fltr["query"] == "`date_col` >= '20200101' and `date_col` < '20200202'"
 
     # With start == end (special case)
     cfg = dict(start="20200101", end="20200101", type="date")
     fltr = DateFilter("date_col", "D", cfg).build_filter()
     assert fltr is not None
-    assert "==" in fltr["query"]
+    assert fltr["query"] == "`date_col` >= '20200101' and `date_col` < '20200102'"
+
+    # A time in the end is used as is
+    cfg = dict(end="2020-02-01 12:00:00", type="date")
+    fltr = DateFilter("date_col", "D", cfg).build_filter()
+    assert fltr["query"] == "`date_col` <= '2020-02-01 12:00:00'"
+    cfg["start"] = cfg["end"]
+    fltr = DateFilter("date_col", "D", cfg).build_filter()
+    assert fltr["query"] == "`date_col` == '2020-02-01 12:00:00'"
+
+    # The next day can't be represented
+    for end in ["22620411", "99991231"]:
+        fltr = DateFilter("date_col", "D", dict(end=end, type="date")).build_filter()
+        assert fltr["query"] == "`date_col` <= '{}'".format(end)
 
     # With no start or end
     cfg = dict(type="date")
     fltr = DateFilter("date_col", "D", cfg).build_filter()
     assert fltr is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "start,end,expected",
+    [
+        ("20200102", "20200102", [1, 2, 3]),
+        ("20200102", "20200103", [1, 2, 3, 4, 5]),
+        (None, "20200102", [0, 1, 2, 3]),
+        ("20200102", None, [1, 2, 3, 4, 5, 6]),
+    ],
+)
+def test_date_filter_includes_times_of_end_date(start, end, expected):
+    dates = [
+        "2020-01-01 23:59:59",
+        "2020-01-02 00:00:00",
+        "2020-01-02 09:30:00",
+        "2020-01-02 23:59:59.999999",
+        "2020-01-03 00:00:00",
+        "2020-01-03 16:00:00",
+        "2020-01-04 00:00:00",
+    ]
+    df = pd.DataFrame(dict(dt=[pd.Timestamp(d) for d in dates], val=range(7)))
+    cfg = dict(start=start, end=end, type="date")
+    fltr = DateFilter("dt", "D", cfg).build_filter()
+    assert list(run_query(df, fltr["query"])["val"]) == expected
 
 
 @pytest.mark.unit

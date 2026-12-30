@@ -52,6 +52,24 @@ def build_col_key(col):
     return "`{}`".format(col)
 
 
+def get_day_after(date):
+    """
+    Returns the start of the day after a date, so that filters ending on that date can include the whole day.
+
+    :param date: date string from a date filter, usually formatted as YYYYMMDD
+    :type date: str
+    :return: the next day or None if the input also has a time or the next day can't be represented in nanoseconds
+    :rtype: :class:`pandas:pandas.Timestamp`
+    """
+    if not re.match(r"^(\d{8}|\d{4}-\d{2}-\d{2})$", str(date)):
+        return None
+    try:
+        day_after = pd.Timestamp(str(date)) + pd.Timedelta(days=1)
+    except (OverflowError, ValueError):
+        return None
+    return day_after if day_after <= pd.Timestamp.max else None
+
+
 def build_query(data_id, query=None):
     curr_settings = global_state.get_settings(data_id) or {}
     return inner_build_query(curr_settings, query)
@@ -80,12 +98,17 @@ def load_index_filter(data_id):
         cfg = column_filters.get(col)
         if cfg:
             start, end = (cfg.get(p) for p in ["start", "end"])
-            if start and end:
-                return {"date_range": [pd.Timestamp(start), pd.Timestamp(end)]}
-            elif start:
-                return {"date_range": [pd.Timestamp(start), None]}
-            elif end:
-                return {"date_range": [None, pd.Timestamp(end)]}
+            if start or end:
+                start = pd.Timestamp(start) if start else None
+                if end:
+                    # both ends of the range are inclusive
+                    day_after = get_day_after(end)
+                    end = (
+                        pd.Timestamp(end)
+                        if day_after is None
+                        else day_after - pd.Timedelta(1, unit="ns")
+                    )
+                return {"date_range": [start, end or None]}
     return {}
 
 

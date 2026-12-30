@@ -201,7 +201,7 @@ def test_load_index_filter():
     assert "date_range" in result
     assert len(result["date_range"]) == 2
     assert result["date_range"][0] == pd.Timestamp("20200101")
-    assert result["date_range"][1] == pd.Timestamp("20200201")
+    assert result["date_range"][1] == pd.Timestamp("2020-02-01 23:59:59.999999999")
 
     # Settings with only start
     global_state.set_settings(
@@ -227,7 +227,7 @@ def test_load_index_filter():
     result = query.load_index_filter(data_id)
     assert "date_range" in result
     assert result["date_range"][0] is None
-    assert result["date_range"][1] == pd.Timestamp("20200201")
+    assert result["date_range"][1] == pd.Timestamp("2020-02-01 23:59:59.999999999")
 
 
 @pytest.mark.unit
