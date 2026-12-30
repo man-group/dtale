@@ -22,7 +22,14 @@ if isinstance(df, (pd.DatetimeIndex, pd.MultiIndex)):
 \tdf = df.to_frame(index=False)
 
 # remove any pre-existing indices for ease of use in the D-Tale code, but this is not required
-df = df.reset_index().drop('index', axis=1, errors='ignore')
+if isinstance(df, pd.Series):
+\tdf = df.to_frame()
+if not df.index.equals(pd.RangeIndex(0, len(df))):
+\tdf = df.reset_index()
+elif df.index.name:
+\tdf = df.reset_index().drop('index', axis=1, errors='ignore')
+elif list(df.columns).count('index') == 1 and df['index'].tolist() == list(range(len(df))):
+\tdf = df.drop('index', axis=1)
 df.columns = [str(c) for c in df.columns]  # update columns to strings in case they are numbers
 
 corr_cols = [
@@ -224,7 +231,14 @@ if isinstance(df, (pd.DatetimeIndex, pd.MultiIndex)):
 \tdf = df.to_frame(index=False)
 
 # remove any pre-existing indices for ease of use in the D-Tale code, but this is not required
-df = df.reset_index().drop('index', axis=1, errors='ignore')
+if isinstance(df, pd.Series):
+\tdf = df.to_frame()
+if not df.index.equals(pd.RangeIndex(0, len(df))):
+\tdf = df.reset_index()
+elif df.index.name:
+\tdf = df.reset_index().drop('index', axis=1, errors='ignore')
+elif list(df.columns).count('index') == 1 and df['index'].tolist() == list(range(len(df))):
+\tdf = df.drop('index', axis=1)
 df.columns = [str(c) for c in df.columns]  # update columns to strings in case they are numbers
 
 corr_ts = df.groupby('date')['foo', 'bar'].corr(method='pearson')
@@ -374,7 +388,14 @@ if isinstance(df, (pd.DatetimeIndex, pd.MultiIndex)):
 \tdf = df.to_frame(index=False)
 
 # remove any pre-existing indices for ease of use in the D-Tale code, but this is not required
-df = df.reset_index().drop('index', axis=1, errors='ignore')
+if isinstance(df, pd.Series):
+\tdf = df.to_frame()
+if not df.index.equals(pd.RangeIndex(0, len(df))):
+\tdf = df.reset_index()
+elif df.index.name:
+\tdf = df.reset_index().drop('index', axis=1, errors='ignore')
+elif list(df.columns).count('index') == 1 and df['index'].tolist() == list(range(len(df))):
+\tdf = df.drop('index', axis=1)
 df.columns = [str(c) for c in df.columns]  # update columns to strings in case they are numbers
 
 scatter_data = df[df['date'] == '2000-01-01']

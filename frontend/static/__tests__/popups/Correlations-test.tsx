@@ -17,6 +17,7 @@ import { Correlations } from '../../popups/correlations/Correlations';
 import { percent } from '../../popups/correlations/correlationsUtils';
 import { AppActions } from '../../redux/actions/AppActions';
 import { CorrelationsPopupData, PopupType } from '../../redux/state/AppState';
+import * as CustomFilterRepository from '../../repository/CustomFilterRepository';
 import correlationsData from '../data/correlations.json';
 import DimensionsHelper from '../DimensionsHelper';
 import reduxUtils from '../redux-test-utils';
@@ -156,6 +157,32 @@ describe('Correlations tests', () => {
         new MockChart({} as HTMLCanvasElement, scatterChart) as any as Chart,
       );
     });
+  });
+
+  it.each([
+    ['col == 3 or col == 4', '(col == 3 or col == 4) and index == 5'],
+    [undefined, 'index == 5'],
+  ])('filters to the clicked point with query %s', async (query, expected) => {
+    (axios.get as any).mockImplementation((url: string) => {
+      if (url.startsWith('/dtale/correlations/')) {
+        return Promise.resolve({ data: { data: correlationsData.data, dates: [] } });
+      }
+      return Promise.resolve({ data: reduxUtils.urlFetcher(url) });
+    });
+    const saveSpy = jest.spyOn(CustomFilterRepository, 'save').mockResolvedValue(undefined);
+    jest.spyOn(windowUtils, 'getLocation').mockReturnValue({ pathname: '/dtale/main', reload: jest.fn() } as any);
+    await buildResult({ query });
+    await act(async () => {
+      await fireEvent.click(result.querySelectorAll('div.cell')[1]);
+    });
+    const chart = {
+      getElementsAtEventForMode: () => [{ datasetIndex: 0, index: 0 }],
+      data: { datasets: [{ data: [{ _corr_index: 5 }] }] },
+    };
+    await act(async () => {
+      getLastChart(createChartSpy).options?.onClick?.({} as ChartEvent, [], chart as any as Chart);
+    });
+    expect(saveSpy).toHaveBeenCalledWith('1', expected);
   });
 
   const minPeriods = (): Element => screen.getByTestId('min-periods');

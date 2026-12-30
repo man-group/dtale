@@ -8,7 +8,14 @@ if isinstance(df, (pd.DatetimeIndex, pd.MultiIndex)):
 	df = df.to_frame(index=False)
 
 # remove any pre-existing indices for ease of use in the D-Tale code, but this is not required
-df = df.reset_index().drop('index', axis=1, errors='ignore')
+if isinstance(df, pd.Series):
+	df = df.to_frame()
+if not df.index.equals(pd.RangeIndex(0, len(df))):
+	df = df.reset_index()
+elif df.index.name:
+	df = df.reset_index().drop('index', axis=1, errors='ignore')
+elif list(df.columns).count('index') == 1 and df['index'].tolist() == list(range(len(df))):
+	df = df.drop('index', axis=1)
 df.columns = [str(c) for c in df.columns]  # update columns to strings in case they are numbers
 
 s = df[~pd.isnull(df['foo'])][['foo']]

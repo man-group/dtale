@@ -1205,6 +1205,9 @@ def startup(
             verticalHeaders=vertical_headers,
             highlightFilter=highlight_filter,
         )
+        if drop_index:
+            # needed by the code export
+            base_settings["drop_index"] = True
         base_predefined = predefined_filters.init_filters()
         if base_predefined:
             base_settings["predefinedFilters"] = base_predefined

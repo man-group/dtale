@@ -173,7 +173,7 @@ class RemoveDuplicateRows(object):
         keep = "False" if keep == "none" else "'{}'".format(keep)
         return (
             "duplicates = df.duplicated(['{subset}'], keep={keep})\n"
-            "df = df[~duplicates]"
+            "df = df[~duplicates].reset_index(drop=True)"
         ).format(subset="','".join(subset), keep=keep)
 
 

@@ -4742,3 +4742,40 @@ def test_startup_with_data_loader_returning_data_id():
         assert instance._data_id == "1"
     finally:
         global_state.cleanup()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("drop_index", [False, True])
+@pytest.mark.parametrize(
+    "data",
+    [
+        pd.DataFrame({"a": [1, 2]}),
+        pd.DataFrame({"index": [10, 20], "a": [1, 2]}),
+        pd.DataFrame({"index": [0, 1], "a": [1, 2]}),
+        pd.DataFrame({"index": [10, 20], "a": [1, 2]}).set_index("a"),
+        pd.DataFrame({"index": [10, 20]}, index=[5, 6]),
+        pd.DataFrame({"a": [1, 2]}, index=[5, 6]),
+        pd.DataFrame({"a": [1, 2]}, index=pd.Index([5, 6], name="b")),
+        pd.DataFrame(
+            {"index": [10, 20], "a": [1, 2]}, index=pd.RangeIndex(0, 2, name="b")
+        ),
+        pd.Series([1, 2], name="a"),
+    ],
+)
+def test_code_export_matches_index_handling(data, drop_index):
+    from dtale.code_export import build_code_export
+    from dtale.views import startup
+
+    global_state.clear_store()
+    data_id = startup(
+        data=data.copy(), drop_index=drop_index, ignore_duplicate=True
+    )._data_id
+
+    scope = {"df": data.copy()}
+    exec("\n".join(build_code_export(data_id)), scope)
+    pd.testing.assert_frame_equal(
+        scope["df"],
+        global_state.get_data(data_id),
+        check_index_type=False,
+        check_like=True,  # the grid moves locked index columns to the front
+    )

@@ -42,6 +42,28 @@ def build_final_chart_code(code):
     )
 
 
+def _index_code(drop_index):
+    """
+    Code which does the same to the index of a dataframe as :meth:`dtale.utils.format_data`.
+
+    :param drop_index: whether the data was loaded with `drop_index=True`
+    :type drop_index: bool
+    :return: lines of python code
+    :rtype: str
+    """
+    return (
+        "# remove any pre-existing indices for ease of use in the D-Tale code, but this is not required\n"
+        "if isinstance(df, pd.Series):\n"
+        "\tdf = df.to_frame()\n"
+        "if not df.index.equals(pd.RangeIndex(0, len(df))):\n"
+        "\tdf = df.reset_index({drop})\n"
+        "elif df.index.name:\n"
+        "\tdf = df.reset_index({drop}).drop('index', axis=1, errors='ignore')\n"
+        "elif list(df.columns).count('index') == 1 and df['index'].tolist() == list(range(len(df))):\n"
+        "\tdf = df.drop('index', axis=1)\n"
+    ).format(drop="drop=True" if drop_index else "")
+
+
 def build_code_export(data_id, imports="import pandas as pd\n\n", query=None):
     """
     Helper function for building a string representing the code that was run to get the data you are viewing to that
@@ -88,10 +110,14 @@ def build_code_export(data_id, imports="import pandas as pd\n\n", query=None):
         "{startup}"
         "if isinstance(df, (pd.DatetimeIndex, pd.MultiIndex)):\n"
         "\tdf = df.to_frame(index=False)\n\n"
-        "# remove any pre-existing indices for ease of use in the D-Tale code, but this is not required\n"
-        "df = df.reset_index().drop('index', axis=1, errors='ignore')\n"
+        "{index_code}"
         "df.columns = [str(c) for c in df.columns]  # update columns to strings in case they are numbers\n"
-    ).format(imports=imports, xarray_setup=xarray_setup, startup=startup_code)
+    ).format(
+        imports=imports,
+        xarray_setup=xarray_setup,
+        startup=startup_code,
+        index_code=_index_code(settings.get("drop_index")),
+    )
     final_history = [startup_str] + history
     final_query = query
     if final_query is None:
