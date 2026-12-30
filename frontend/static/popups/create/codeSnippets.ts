@@ -71,14 +71,14 @@ export const buildCleaningCode = (cfg: CleaningConfig): CreateColumnCodeSnippet 
     } else if (cleaner === 'drop_punctuation') {
       code = code.concat([
         'import string\n',
-        "s = s.apply(lambda x: x.translate(str.maketrans('', '', string.punctuation)))",
+        "s = s.map(lambda x: x.translate(str.maketrans('', '', string.punctuation)), na_action='ignore')",
       ]);
     } else if (cleaner === 'stopwords') {
       const stopwords = JSON.stringify(cfg.stopwords ?? []);
       code = code.concat([
         'def clean_stopwords(x):',
         `\treturn ' '.join([w for w in x.split(' ') if w not in ${stopwords}])`,
-        's = s.apply(clean_stopwords)',
+        "s = s.map(clean_stopwords, na_action='ignore')",
       ]);
     } else if (cleaner === 'nltk_stopwords') {
       code = code.concat([
@@ -90,17 +90,18 @@ export const buildCleaningCode = (cfg: CleaningConfig): CreateColumnCodeSnippet 
         "\treturn ' '.join(",
         '\t\t[w for w in nltk.tokenize.word_tokenize(x) if w not in nltk_stopwords_set]',
         '\t)',
-        "s = s.fillna('').apply(clean_nltk_stopwords)",
+        "s = s.map(clean_nltk_stopwords, na_action='ignore')",
       ]);
     } else if (cleaner === 'drop_numbers') {
       code.push(`s = s.str.replace(r'[\\d]+', '', regex=True)`);
     } else if (cleaner === 'keep_alpha') {
-      code.push(`s = s.apply(lambda x: ''.join(c for c in x if c.isalpha()))`);
+      code.push(`s = s.map(lambda x: ''.join(c for c in x if c.isalpha()), na_action='ignore')`);
     } else if (cleaner === 'normalize_accents') {
       code = code.concat([
         'import unicodedata\n',
-        's = s.apply(',
-        "\tlambda x: unicodedata.normalize('NFKD', u'{}'.format(x)).encode('ASCII', 'ignore').decode('utf-8')",
+        's = s.map(',
+        "\tlambda x: unicodedata.normalize('NFKD', u'{}'.format(x)).encode('ASCII', 'ignore').decode('utf-8'),",
+        "\tna_action='ignore'",
         ')',
       ]);
     } else if (cleaner === 'drop_all_space') {
@@ -116,7 +117,7 @@ export const buildCleaningCode = (cfg: CleaningConfig): CreateColumnCodeSnippet 
         '\t\t\telif val_segs[i - 1] != v2:',
         '\t\t\t\tyield v2',
         "\treturn ' '.join(list(_load()))",
-        's = s.apply(drop_repeated_words)',
+        "s = s.map(drop_repeated_words, na_action='ignore')",
       ]);
     } else if (cleaner === 'add_word_number_space') {
       code.push(`s = s.str.replace(r'(\\d+(\\.\\d+)?)', r' \\1 ', regex=True)`);
@@ -130,7 +131,7 @@ export const buildCleaningCode = (cfg: CleaningConfig): CreateColumnCodeSnippet 
         '\t\t\telif val[i - 1] != v2:',
         '\t\t\t\tyield v2',
         "\treturn ''.join(list(_load()))",
-        's = s.apply(drop_repeated_chars)',
+        "s = s.map(drop_repeated_chars, na_action='ignore')",
       ]);
     } else if (cleaner === 'update_case' && cfg.caseType) {
       code.push(`s = s.str.${cfg.caseType}()`);
