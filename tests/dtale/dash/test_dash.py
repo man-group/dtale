@@ -3327,3 +3327,101 @@ def test_load_style(unittest):
         response = c.post("/dtale/charts/_dash-update-component", json=params)
         resp_data = response.get_json()["response"]
         unittest.assertEqual(resp_data, {"load-btn": {"style": {"display": "block"}}})
+
+
+@pytest.fixture
+def map_data():
+    return pd.DataFrame(
+        dict(
+            lat=[10.0, 10.0, 20.0, 20.0, 30.0],
+            lon=[1.0, 1.0, 2.0, 2.0, 3.0],
+            code=["USA", "USA", "CAN", "CAN", "MEX"],
+            val=[1, 2, 3, 5, 6],
+            cat=["a", "b", "a", "a", "b"],
+        )
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "map_inputs",
+    [
+        dict(map_type="scattergeo", lat="lat", lon="lon"),
+        dict(map_type="mapbox", lat="lat", lon="lon"),
+        dict(map_type="choropleth", loc_mode="ISO-3", loc="code"),
+    ],
+)
+@pytest.mark.parametrize(
+    "agg,group,expected",
+    [
+        ("mean", None, {"USA": 1.5, "CAN": 4, "MEX": 6}),
+        ("sum", None, {"USA": 3, "CAN": 8, "MEX": 6}),
+        ("count", None, {"USA": 2, "CAN": 2, "MEX": 1}),
+        ("sum", "a", {"USA": 1, "CAN": 8}),
+        ("sum", "b", {"USA": 2, "MEX": 6}),
+    ],
+)
+def test_map_aggregations(map_data, map_inputs, agg, group, expected):
+    from dtale.dash_application.charts import map_builder
+
+    codes = {10: "USA", 20: "CAN", 30: "MEX"}
+
+    def load_values(trace):
+        trace = trace if isinstance(trace, dict) else trace.to_plotly_json()
+        if map_inputs["map_type"] == "choropleth":
+            return dict(zip(trace["locations"], trace["z"]))
+        return {
+            codes[lat]: val for lat, val in zip(trace["lat"], trace["marker"]["color"])
+        }
+
+    def build_map(**kwargs):
+        inputs = dict(chart_type="maps", map_val="val", agg=agg, **map_inputs)
+        if group:
+            inputs.update(map_group=["cat"], group_val=[dict(cat=group)])
+        chart, code = map_builder("1", **dict(inputs, **kwargs))
+        return chart.children[1].figure, "\n".join(code)
+
+    with app.app_context():
+        build_data_inst({"1": map_data})
+        figure, code = build_map()
+        assert load_values(figure["data"][0]) == expected
+
+        scope = dict(df=map_data)
+        exec(code, scope)
+        assert load_values(scope["figure"].data[0]) == expected
+
+        if group:
+            return
+
+        # each frame only has the locations with values
+        figure, code = build_map(animate_by="cat")
+        frames = {f["name"]: load_values(f["data"][0]) for f in figure["frames"]}
+        if agg == "sum":
+            assert frames == {"a": {"USA": 1, "CAN": 8}, "b": {"USA": 2, "MEX": 6}}
+        scope = dict(df=map_data)
+        exec(code, scope)
+        assert len(scope["chart_data"]) == sum(map(len, frames.values())) == 4
+
+
+@pytest.mark.unit
+def test_map_aggregation_date_freq_animation(map_data):
+    from dtale.dash_application.charts import map_builder
+
+    map_data.loc[:, "date"] = pd.date_range("20270130", periods=5)
+    with app.app_context():
+        build_data_inst({"1": map_data})
+        chart, _ = map_builder(
+            "1",
+            chart_type="maps",
+            map_type="choropleth",
+            loc_mode="ISO-3",
+            loc="code",
+            map_val="val",
+            agg="sum",
+            animate_by="date||M",
+        )
+        frames = [
+            dict(zip(f["data"][0]["locations"], f["data"][0]["z"]))
+            for f in chart.children[1].figure["frames"]
+        ]
+        assert frames == [{"USA": 3}, {"CAN": 8, "MEX": 6}]
