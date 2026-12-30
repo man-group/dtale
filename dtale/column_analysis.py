@@ -694,16 +694,18 @@ class FrequencyAnalysis(object):
     def build(self, parent):
         code = []
         if parent.classifier == "S":
-            code.append(
-                "s = df.fillna('Missing')['{col}']".format(col=parent.selected_col)
-            )
-            s, cleaner_code = handle_cleaners(
-                parent.data[parent.selected_col].fillna("Missing"), self.cleaners
-            )
+            code.append("s = df['{col}']".format(col=parent.selected_col))
+            s = parent.data[parent.selected_col]
+            if parent.dtype == "category" and "Missing" not in s.cat.categories:
+                # a category column only takes values that are in its categories
+                s = s.cat.add_categories("Missing")
+                code.append("s = s.cat.add_categories('Missing')")
+            code.append("s = s.fillna('Missing')")
+            s, cleaner_code = handle_cleaners(s.fillna("Missing"), self.cleaners)
             code += cleaner_code
         else:
             code.append(
-                "s = df['{col}'].fillna('Missing').astype(str)".format(
+                "s = df['{col}'].astype(object).fillna('Missing').astype(str)".format(
                     col=parent.selected_col
                 )
             )
@@ -735,20 +737,13 @@ class FrequencyAnalysis(object):
             "{df_var} = {df_var}.reset_index().sort_values(['Frequency', '{col}'], ascending=[False, True])".format(
                 df_var=df_var, col=parent.selected_col
             ),
-            "{df_var} = {df_var}.head(self.top)".format(df_var=df_var),
+            "{df_var} = {df_var}.head({top})".format(df_var=df_var, top=self.top),
         ]
 
         if len(self.split_cols):
             top_vals = base_vals[parent.selected_col]
-            val_filter = parent.data[parent.selected_col].isin(top_vals)
-            val_filter_code = "val_filter = df['{col}'].isin(top_vals)".format(
-                col=parent.selected_col
-            )
-            if (top_vals == "Missing").any():
-                val_filter = val_filter | parent.data[parent.selected_col].isnull()
-                val_filter_code = "({val_filter} | df['{col}'].isnull())".format(
-                    val_filter=val_filter, col=parent.selected_col
-                )
+            # "s" has the same formatting and cleaners as the top values
+            val_filter = s.isin(top_vals)
             hist = parent.data[val_filter].groupby([s] + self.split_cols).size()
             hist.name = "Frequency"
             hist = hist.reset_index()
@@ -760,7 +755,7 @@ class FrequencyAnalysis(object):
                 "top_vals = {df_var}['{col}']".format(
                     df_var=df_var, col=parent.selected_col
                 ),
-                val_filter_code,
+                "val_filter = s.isin(top_vals)",
                 "result = df[val_filter].groupby([s, '{}']).size()".format(
                     "', '".join(self.split_cols)
                 ),
