@@ -24,6 +24,20 @@ def flatten_columns(df, columns=None):
     ]
 
 
+def flatten_columns_code(columns=None):
+    """Code which does the same to `df.columns` as :meth:`flatten_columns`."""
+    values = "(col if isinstance(col, (list, tuple)) else [col])"
+    if columns is not None:
+        parts = "['{{}}-{{}}'.format(c1, str(c2)) for c1, c2 in zip({!r}, {})]".format(
+            make_list(columns), values
+        )
+    else:
+        parts = "[str(c) for c in {}]".format(values)
+    return "df.columns = [' '.join({}).strip() for col in df.columns.values]".format(
+        parts
+    )
+
+
 class DataReshaper(object):
     def __init__(self, data_id, shape_type, cfg):
         self.data_id = data_id
@@ -60,8 +74,10 @@ class PivotBuilder(object):
         index, columns, values, aggfunc = (
             self.cfg.get(p) for p in ["index", "columns", "values", "aggfunc"]
         )
+        # leave out a missing aggfunc so that pandas uses its default, the mean
+        kwargs = {} if aggfunc is None else dict(aggfunc=aggfunc)
         pivot_data = pd.pivot_table(
-            data, values=values, index=index, columns=columns, aggfunc=aggfunc
+            data, values=values, index=index, columns=columns, **kwargs
         )
         if len(values) == 1:
             pivot_data.columns = pivot_data.columns.droplevel(0)
@@ -76,25 +92,16 @@ class PivotBuilder(object):
         index, columns, values, aggfunc = (
             self.cfg.get(p) for p in ["index", "columns", "values", "aggfunc"]
         )
-        code = []
-        if aggfunc is not None or len(values) > 1:
-            code.append(
-                "df = pd.pivot_table(df, index='{}', columns='{}', values=['{}'], aggfunc='{}')".format(
-                    index, columns, "', '".join(values), aggfunc
-                )
+        aggfunc_param = "" if aggfunc is None else ", aggfunc={!r}".format(aggfunc)
+        code = [
+            "df = pd.pivot_table(df, values={!r}, index={!r}, columns={!r}{})".format(
+                values, index, columns, aggfunc_param
             )
-            if len(values) > 1:
-                code.append(
-                    "df.columns = [' '.join([str(c) for c in col]).strip() for col in df.columns.values]"
-                )
-            elif len(values) == 1:
-                code.append("df.columns = df.columns.droplevel(0)")
-        else:
-            code.append(
-                "df = df.pivot(index='{index}', columns='{columns}', values='{values}')".format(
-                    index=index, columns=columns, values=values[0]
-                )
-            )
+        ]
+        if len(values) == 1:
+            code.append("df.columns = df.columns.droplevel(0)")
+        headers = columns if self.cfg.get("columnNameHeaders", False) else None
+        code.append(flatten_columns_code(headers))
         code.append("df = df.rename_axis(None, axis=1)")
         return "\n".join(code)
 
@@ -117,17 +124,17 @@ def custom_aggregate_handler(cols):
     }
 
 
-def custom_str_handler(aggs):
-    def _handler():
-        for agg in aggs:
-            if agg == "gmean":
-                yield agg
-            elif agg == "str_joiner":
-                yield "'|'.join"
-            else:
-                yield "'{}'".format(agg)
-
-    return list(_handler())
+def custom_agg_code(cols):
+    """Code for the dictionary passed to `aggregate`, matching :meth:`custom_aggregate_handler`."""
+    return ",\n".join(
+        "\t{!r}: [{}]".format(
+            col,
+            ", ".join(
+                agg if agg in ["gmean", "str_joiner"] else repr(agg) for agg in aggs
+            ),
+        )
+        for col, aggs in cols.items()
+    )
 
 
 class AggregateBuilder(object):
@@ -167,7 +174,7 @@ class AggregateBuilder(object):
             agg_data.columns = flatten_columns(agg_data)
             return agg_data
 
-        agg_data = data[cols] if cols else data
+        agg_data = data[list(cols)] if cols else data
         if agg_type == "func":
             agg_data = (
                 agg_data.apply(stats.gmean)
@@ -176,84 +183,58 @@ class AggregateBuilder(object):
             )
             return agg_data.to_frame().T
 
-        agg_data = agg_data.aggregate(custom_aggregate_handler(cols))
-        agg_data = agg_data.to_frame().T
-        return agg_data
+        # one row for each aggregation
+        return agg_data.aggregate(custom_aggregate_handler(cols))
 
     def build_code(self):
         index, agg, dropna = (self.cfg.get(p) for p in ["index", "agg", "dropna"])
         dropna = dropna if dropna is not None else True
         agg_type, func, cols = (agg.get(p) for p in ["type", "func", "cols"])
+        aggs = [func] if agg_type == "func" else sum(map(make_list, cols.values()), [])
         code = []
-        if (agg_type == "func" and func == "gmean") or (
-            agg_type != "func" and "gmean" in cols.values()
-        ):
-            code.append("\nfrom scipy.stats import gmean\n\n")
+        if "gmean" in aggs:
+            code.append("from scipy.stats import gmean")
+        if "str_joiner" in aggs:
+            code.append("\ndef str_joiner(vals):\n\treturn '|'.join(vals)\n")
+        func_code = ".agg(gmean)" if func == "gmean" else ".{}()".format(func)
 
         if index:
-            index = "', '".join(index)
+            dropna_param = (
+                ", dropna={}".format(dropna) if pandas_util.has_dropna() else ""
+            )
+            groupby = ".groupby({!r}{})".format(make_list(index), dropna_param)
             if agg_type == "func":
-                if "count_pct" == agg:
-                    code.append(
-                        (
-                            "total_records = len(df)\n"
-                            "df = df{groupby}\n"
-                            "counts = df.size()\n"
-                            "df = pd.DataFrame({'Count': counts, 'Percentage': (counts / total_records) * 100})"
-                        )
-                    )
-                    return code
-                agg_str = ".agg(gmean)" if agg == "gmean" else ".{}()".format(agg)
-                if cols is not None:
-                    code.append(
-                        "df = df{groupby}['{columns}']{agg}".format(
-                            groupby=pandas_util.groupby_code(index, dropna=dropna),
-                            columns="', '".join(cols),
-                            agg=agg_str,
-                        )
-                    )
-                    return code
-                code.append(
-                    "df = df{groupby}{agg}".format(
-                        groupby=pandas_util.groupby_code(index, dropna=dropna),
-                        agg=agg_str,
-                    )
-                )
-                return code
+                if func == "count_pct":
+                    code += [
+                        "total_records = len(df)",
+                        "counts = df{}.size()".format(groupby),
+                        "df = pd.DataFrame({'Count': counts, 'Percentage': (counts / total_records) * 100})",
+                    ]
+                    return "\n".join(code)
+                selection = ""
+                if cols:
+                    selection = "[{!r}]".format(cols)
+                elif pandas_util.is_pandas2():
+                    selection = "[list(df.select_dtypes(exclude='object').columns)]"
+                code.append("df = df{}{}{}".format(groupby, selection, func_code))
+                return "\n".join(code)
             code += [
-                "df = df{groupby}.aggregate(".format(
-                    groupby=pandas_util.groupby_code(index, dropna=dropna)
-                )
-                + "{",
-                ",\n".join(
-                    "\t'{col}': ['{aggs}']".format(
-                        col=col, aggs=", ".join(custom_str_handler(aggs))
-                    )
-                    for col, aggs in cols.items()
-                ),
+                "df = df{}.aggregate({{".format(groupby),
+                custom_agg_code(cols),
                 "})",
-                "df.columns = [' '.join([str(c) for c in col]).strip() for col in df.columns.values]",
+                flatten_columns_code(),
             ]
             return "\n".join(code)
 
         if cols:
-            code.append("df = df[[{}]]".format("', '".join(cols)))
+            code.append("df = df[{!r}]".format(list(cols)))
         if agg_type == "func":
-            agg_str = ".apply(gmean)" if agg == "gmean" else ".{}()".format(agg)
-            code += ["df = df{}".format(agg_str), "df = df.to_frame().T"]
-            return code
-        code += [
-            "df = df.aggregate({"
-            + ",\n".join(
-                "\t'{col}': ['{aggs}']".format(
-                    col=col, aggs=", ".join(custom_agg_handler(aggs))
-                )
-                for col, aggs in cols.items()
-            )
-            + "})",
-            "df = df.to_frame().T",
-        ]
-        return code
+            if func == "gmean":
+                func_code = ".apply(gmean)"
+            code += ["df = df{}".format(func_code), "df = df.to_frame().T"]
+        else:
+            code += ["df = df.aggregate({", custom_agg_code(cols), "})"]
+        return "\n".join(code)
 
 
 class TransposeBuilder(object):
@@ -277,20 +258,10 @@ class TransposeBuilder(object):
 
     def build_code(self):
         index, columns = (self.cfg.get(p) for p in ["index", "columns"])
-
-        code = []
-        if columns is not None:
-            code.append(
-                "df = df.set_index('{}')['{}'].T".format(
-                    "', '".join(index), "', '".join(columns)
-                )
-            )
-        else:
-            code.append("df = df.set_index('{}').T".format("', '".join(index)))
+        selection = "" if columns is None else "[{!r}]".format(columns)
+        code = ["df = df.set_index({!r}){}.T".format(index, selection)]
         if len(index) > 1:
-            code.append(
-                "df.columns = [' '.join([str(c) for c in col]).strip() for col in df.columns.values]"
-            )
+            code.append(flatten_columns_code())
         code.append("df = df.rename_axis(None, axis=1)")
         return "\n".join(code)
 
@@ -317,20 +288,12 @@ class ResampleBuilder(object):
         index, columns, freq, agg = (
             self.cfg.get(p) for p in ["index", "columns", "freq", "agg"]
         )
-        code = []
-        freq = normalize_freq(freq)
+        code = ["df = df.set_index({!r})".format(index)]
         if columns is not None:
-            code.append(
-                "df = df.set_index('{}')['{}'].resample('{}').{}()".format(
-                    index, "', '".join(columns), freq, agg
-                )
-            )
-        else:
-            code.append(
-                "df = df.set_index('{}').resample('{}').{}()".format(index, freq, agg)
-            )
+            code.append("df = df[{!r}]".format(columns))
+        code.append("df = df.resample({!r}).{}()".format(normalize_freq(freq), agg))
         if not columns or len(columns) > 1:
-            code.append(
-                "df.columns = [' '.join([str(c) for c in col]).strip() for col in df.columns.values]"
-            )
+            code.append(flatten_columns_code())
+        code.append("df.index.name = {!r}".format("{}_{}".format(index, freq)))
+        code.append("df = df.reset_index()")
         return "\n".join(code)
