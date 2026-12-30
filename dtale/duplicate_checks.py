@@ -89,10 +89,12 @@ class DuplicateColumns(object):
         keep = self.cfg.get("keep") or "none"
         cols_to_remove = []
         for col, dupes in duplicate_cols.items():
-            if keep == "none":
-                cols_to_remove += [col] + dupes
-            else:
-                cols_to_remove += dupes
+            # a column with several duplicates is found once for each of them
+            cols_to_remove += [
+                c
+                for c in ([col] if keep == "none" else []) + dupes
+                if c not in cols_to_remove
+            ]
         if not cols_to_remove:
             raise NoDuplicatesException()
         if len(cols_to_remove) == len(df.columns):
