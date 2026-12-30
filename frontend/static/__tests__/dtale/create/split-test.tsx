@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 
 import { CreateColumnType } from '../../../popups/create/CreateColumnState';
-import { validateStringSplittingCfg } from '../../../popups/create/CreateStringSplitting';
+import { buildCode, validateStringSplittingCfg } from '../../../popups/create/CreateStringSplitting';
 import { selectOption, mockT as t } from '../../test-utils';
 
 import * as TestSupport from './CreateColumn.test.support';
@@ -38,6 +38,11 @@ describe('CreateStringSplitting', () => {
       name: 'col3_split',
       type: CreateColumnType.SPLIT,
     });
+  });
+
+  it('builds code that uses the delimiter as text', () => {
+    expect(buildCode({ col: 'a', delimiter: '|' })).toBe("df['a'].str.split('|', expand=True)");
+    expect(buildCode({ col: 'a', delimiter: '||' })).toBe("df['a'].str.split('||', expand=True, regex=False)");
   });
 
   it('validates configuration', () => {

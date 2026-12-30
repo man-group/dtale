@@ -1,5 +1,6 @@
 # coding=utf-8
 import random
+import re
 import six
 import string
 import time
@@ -1786,18 +1787,24 @@ class SplitBuilder(object):
         self.name = name
         self.cfg = cfg
 
+    def _pattern(self):
+        delimiter = self.cfg.get("delimiter")
+        # pandas reads a delimiter with more than one character as a regular expression
+        if delimiter and len(delimiter) > 1:
+            return re.escape(delimiter)
+        return delimiter
+
     def build_column(self, data):
-        col, delimiter = (self.cfg.get(p) for p in ["col", "delimiter"])
-        splits = data[col].str.split(delimiter, expand=True)
+        col = self.cfg.get("col")
+        splits = data[col].str.split(self._pattern(), expand=True)
         splits.columns = ["{}_{}".format(self.name, col2) for col2 in splits.columns]
         return splits
 
     def build_code(self):
-        col, delimiter = (self.cfg.get(p) for p in ["col", "delimiter"])
         return (
-            "splits = df['{col}'].str.split({delimiter}, expand=True)\n"
+            "splits = df['{col}'].str.split({pattern!r}, expand=True)\n"
             "splits.columns = ['{name}_' + str(col2) for col2 in splits.columns]\n"
             "for i in range(len(splits.columns)):\n"
             "\tnew_col = splits.iloc[:, i]\n"
             "\tdf.loc[:, str(new_col.name)] = new_col"
-        ).format(col=col, delimiter=repr(delimiter), name=self.name)
+        ).format(col=self.cfg.get("col"), pattern=self._pattern(), name=self.name)
