@@ -101,7 +101,7 @@ class DuplicateColumns(object):
             "duplicate_cols_to_remove = [\n"
             "\t'{cols}'\n"
             "]\n"
-            "df = df[[c for c in df.columns if c not in duplicates_cols_to_remove]]"
+            "df = df[[c for c in df.columns if c not in duplicate_cols_to_remove]]"
         ).format(cols="','".join(cols_to_remove))
         return df, code
 
@@ -135,7 +135,7 @@ class DuplicateColumnNames(object):
             "duplicate_cols_to_remove = [\n"
             "\t'{cols}'\n"
             "]\n"
-            "df = df[[c for c in df.columns if c not in duplicates_cols_to_remove]]"
+            "df = df[[c for c in df.columns if c not in duplicate_cols_to_remove]]"
         ).format(cols="','".join(names_to_remove))
         return df, code
 
@@ -219,7 +219,7 @@ class ShowDuplicates(object):
         group_filter_str = ""
         if group_filter:
             group_filter_str = "\ndf = df.query({filter})".format(
-                filter=triple_quote(group_filter_str)
+                filter=triple_quote(group_filter)
             )
         return (
             "df = pd.concat(g for _, g in df.groupby(['{group}']) if len(g) > 1)"

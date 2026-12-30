@@ -2296,6 +2296,21 @@ def test_code_export():
 
 
 @pytest.mark.unit
+def test_build_code_export_with_multiple_sorts():
+    from dtale.code_export import build_code_export
+
+    global_state.clear_store()
+    df = pd.DataFrame(dict(a=[1, 2, 1, 2], b=[1, 2, 3, 4]))
+    data_id = "1"
+    build_data_inst({data_id: df})
+    global_state.set_settings(data_id, {"sortInfo": [("a", "ASC"), ("b", "DESC")]})
+
+    scope = {"df": df}
+    exec("\n".join(build_code_export(data_id)), scope)
+    assert scope["df"]["b"].tolist() == [3, 1, 4, 2]
+
+
+@pytest.mark.unit
 def test_build_code_export_with_startup_code():
     from dtale.code_export import build_code_export
 
