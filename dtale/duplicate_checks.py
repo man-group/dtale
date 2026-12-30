@@ -1,6 +1,7 @@
 import pandas as pd
 
 import dtale.global_state as global_state
+from dtale.pandas_util import check_pandas_version
 from dtale.query import run_query
 from dtale.utils import dict_merge, grid_columns, grid_formatter, triple_quote
 from dtale.charts.utils import build_group_inputs_filter
@@ -218,6 +219,9 @@ class ShowDuplicates(object):
         group = self.cfg.get("group")
         group_filter_str = ""
         if group_filter:
+            if not check_pandas_version("0.25.0"):
+                # DataFrame.query does not support backticks, see run_query
+                group_filter = group_filter.replace("`", "")
             group_filter_str = "\ndf = df.query({filter})".format(
                 filter=triple_quote(group_filter)
             )
