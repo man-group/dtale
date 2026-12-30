@@ -18,7 +18,7 @@ def build_data(data, cfg):
         raise ValueError(
             "It appears there is duplicates in your index, please specify an aggregation!"
         )
-    return data.set_index(index)[col]
+    return data.set_index(index)[col].sort_index()
 
 
 class TimeseriesAnalysis(object):

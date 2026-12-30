@@ -78,6 +78,32 @@ def test_hpfilter_smoothing_parameter(ts_analysis_data, options, expected_lamb):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "report_type, options",
+    [
+        ("hpfilter", dict(lamb=1600)),
+        ("bkfilter", dict(low=6, high=32, K=12)),
+        ("cffilter", dict(low=6, high=32, drift=True)),
+    ],
+)
+def test_filters_with_unsorted_dates(ts_analysis_data, report_type, options):
+    import dtale.views as views
+
+    df, _ = views.format_data(ts_analysis_data)
+    cfg = dict(index="date", col="realgdp", **options)
+    with build_app(url=URL).test_client() as c:
+        output = []
+        for data in [df, df.sample(frac=1, random_state=1).reset_index(drop=True)]:
+            build_data_inst({c.port: data})
+            resp = c.get(
+                "/dtale/timeseries-analysis/{}".format(c.port),
+                query_string=dict(type=report_type, cfg=json.dumps(cfg)),
+            )
+            output.append(resp.json["data"]["all"])
+        assert output[0] == output[1]
+
+
+@pytest.mark.unit
 def test_cffilter(unittest, ts_analysis_data):
     import dtale.views as views
 
