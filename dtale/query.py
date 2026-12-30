@@ -64,7 +64,8 @@ def inner_build_query(settings, query=None):
         for col, filter_cfg in curr_filters.items():
             query_segs.append(filter_cfg["query"])
     if query not in [None, ""]:
-        query_segs.append(query)
+        # keep an "or" in the custom query from applying to the other filters
+        query_segs.append("({})".format(query) if query_segs else query)
     joined_query_segs = " and ".join(query_segs)
     if joined_query_segs and settings.get("invertFilter", False):
         joined_query_segs = "~({})".format(joined_query_segs)

@@ -3254,6 +3254,13 @@ def test_chart_url_params_w_group_filter(unittest):
         },
     )
 
+    querystring = chart_url_querystring(
+        dict(chart_type="bar", x="foo", y=["bar"], query="foo > 1 or bar < 0"),
+        group_filter=dict(group="baz == 'bizzle'"),
+    )
+    parsed_params = chart_url_params(querystring)
+    assert parsed_params["query"] == "(foo > 1 or bar < 0) and baz == 'bizzle'"
+
 
 @pytest.mark.unit
 def test_build_series_name():
