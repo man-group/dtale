@@ -221,6 +221,33 @@ def test_show_duplicates(unittest):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "duplicates_type,cfg",
+    [
+        ("columns", {"keep": "first"}),
+        ("column_names", {"keep": "last"}),
+        ("rows", {"keep": "first", "subset": ["foO", "bar"]}),
+        ("show", {"group": ["foO", "bar"]}),
+        ("show", {"group": ["foO", "bar"], "filter": ["4", "5"]}),
+    ],
+)
+def test_exported_code(duplicates_type, cfg):
+    import dtale.global_state as global_state
+    from dtale.code_export import build_code_export
+
+    global_state.clear_store()
+    build_data_inst({"1": duplicates_data()})
+
+    new_data_id = DuplicateCheck("1", duplicates_type, cfg).execute()
+    scope = {"df": duplicates_data()}
+    exec("\n".join(build_code_export(new_data_id)), scope)
+    pd.testing.assert_frame_equal(
+        scope["df"].reset_index(drop=True),
+        global_state.get_data(new_data_id).reset_index(drop=True),
+    )
+
+
+@pytest.mark.unit
 def test_view(unittest, client):
     import dtale.global_state as global_state
 

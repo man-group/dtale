@@ -124,7 +124,7 @@ def build_code_export(data_id, imports="import pandas as pd\n\n", query=None):
             dirs.append("True" if dir == "ASC" else "False")
         final_history.append(
             "df = df.sort_values(['{cols}'], ascending=[{dirs}])\n".format(
-                cols=", ".join(cols), dirs="', '".join(dirs)
+                cols="', '".join(cols), dirs=", ".join(dirs)
             )
         )
     return final_history
