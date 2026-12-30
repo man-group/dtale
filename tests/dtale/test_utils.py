@@ -438,3 +438,18 @@ def test_json_timestamps(tz, monkeypatch):
         ]:
             pd.testing.assert_series_equal(utils.json_timestamps(s), by_element(s))
     time.tzset()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("inplace", [False, True])
+@pytest.mark.parametrize(
+    "series,columns",
+    [
+        (pd.Series([1, 2], name="a"), ["a"]),
+        (pd.Series([1, 2]), ["0"]),
+        (pd.Series([1, 2], name="a", index=[5, 6]), ["index", "a"]),
+    ],
+)
+def test_format_data_series(series, columns, inplace):
+    result, _ = utils.format_data(series.copy(), inplace=inplace)
+    assert list(result.columns) == columns

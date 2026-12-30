@@ -163,7 +163,8 @@ export const Correlations: React.FC = () => {
         const index = (data[point[0].index] as corrUtils.CorrelationScatterPoint)?._corr_index;
         const updatedQuery: string[] = [];
         if (chartData.query) {
-          updatedQuery.push(chartData.query);
+          // keep an "or" in the existing query from applying to the index filter alone
+          updatedQuery.push(`(${chartData.query})`);
         }
         updatedQuery.push(`index == ${index}`);
         CustomFilterRepository.save(dataId, updatedQuery.join(' and ')).then(() => {
