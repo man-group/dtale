@@ -19,7 +19,7 @@ import { jumpToDataset } from '../upload/uploadUtils';
 
 import { DataPreview } from './DataPreview';
 
-const buildCode = (
+export const buildCode = (
   action: MergeConfigType,
   datasets: Dataset[],
   mergeConfig: MergeConfig,
@@ -58,10 +58,7 @@ const buildCode = (
     };
     code.push(buildMerge('df1', 'df2', datasets[0], datasets[1]));
     if (datasets.length > 2) {
-      code = [
-        ...code,
-        ...datasets.slice(0, 2).map((d, i) => buildMerge('final_df', `df${i + 3}`, undefined, d, i + 2)),
-      ];
+      code = [...code, ...datasets.slice(2).map((d, i) => buildMerge('final_df', `df${i + 3}`, undefined, d, i + 2))];
     }
   } else if (action === MergeConfigType.STACK) {
     const { ignoreIndex } = stackConfig;

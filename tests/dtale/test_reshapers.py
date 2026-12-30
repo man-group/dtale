@@ -414,8 +414,9 @@ def test_pivot_build_code_no_aggfunc():
     cfg = dict(index="date", columns="category", values=["val"], aggfunc=None)
     builder = PivotBuilder(cfg)
     code = builder.build_code()
-    assert "df.pivot(" in code
+    assert "pd.pivot_table(" in code
     assert "index='date'" in code
+    assert "aggfunc" not in code
 
 
 @pytest.mark.unit
@@ -429,12 +430,11 @@ def test_aggregate_no_index_col_type_build_code():
     )
     builder = AggregateBuilder(cfg)
     code = builder.build_code()
-    # code should be a list with aggregate dict and to_frame
-    code_str = "\n".join(code) if isinstance(code, list) else code
-    assert "aggregate" in code_str
-    assert "Col0" in code_str
-    assert "Col1" in code_str
-    assert "to_frame" in code_str
+    assert "df.aggregate(" in code
+    assert "Col0" in code
+    assert "Col1" in code
+    # aggregating by column already results in a dataframe
+    assert "to_frame" not in code
 
 
 @pytest.mark.unit
@@ -487,9 +487,9 @@ def test_custom_agg_handler_gmean():
 
 
 @pytest.mark.unit
-def test_custom_str_handler_gmean_and_str_joiner():
-    """Test custom_str_handler with gmean and str_joiner (covers data_reshapers.py lines 124, 126)."""
-    from dtale.data_reshapers import custom_str_handler
+def test_custom_agg_code_gmean_and_str_joiner():
+    """The functions are referenced by name in the exported code, everything else is quoted."""
+    from dtale.data_reshapers import custom_agg_code
 
-    result = custom_str_handler(["gmean", "str_joiner", "sum"])
-    assert result == ["gmean", "'|'.join", "'sum'"]
+    result = custom_agg_code({"a": ["gmean", "str_joiner", "sum"]})
+    assert result == "\t'a': [gmean, str_joiner, 'sum']"

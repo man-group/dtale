@@ -37,18 +37,14 @@ export const buildCode = (cfg: ReshapeAggregateConfig): CreateColumnCodeSnippet 
       return undefined;
     }
     if (!!cfg.index?.length && cfg.agg.func === 'count_pct') {
-      return [
-        `df = ${dfStr}`,
-        'counts = df.size()',
-        "pd.DataFrame({'Count': counts, 'Percentage': (counts / len(df)) * 100})",
-      ];
+      return [`counts = ${dfStr}.size()`, "pd.DataFrame({'Count': counts, 'Percentage': (counts / len(df)) * 100})"];
     }
     const isGmean = cfg.agg.func === 'gmean';
     if (isGmean) {
       code.push('from scipy.stats import gmean');
     }
     if (cfg.agg.cols?.length) {
-      dfStr = `${dfStr}['${cfg.agg.cols.join("', '")}']`;
+      dfStr = `${dfStr}[['${cfg.agg.cols.join("', '")}']]`;
     }
     if (isGmean) {
       code.push(`${dfStr}.apply(gmean)`);
@@ -61,6 +57,10 @@ export const buildCode = (cfg: ReshapeAggregateConfig): CreateColumnCodeSnippet 
     if (!Object.keys(cfg.agg.cols ?? {}).length) {
       return undefined;
     }
+    const { cols } = cfg.agg;
+    if (Object.values(cols).some((aggs: string[]) => aggs?.includes('gmean'))) {
+      code.push('from scipy.stats import gmean');
+    }
     let aggStr = `${dfStr}.aggregate({`;
     const aggFmt = (agg: string): string => {
       if (agg === 'gmean') {
@@ -71,14 +71,14 @@ export const buildCode = (cfg: ReshapeAggregateConfig): CreateColumnCodeSnippet 
         return `'${agg}'`;
       }
     };
-    const { cols } = cfg.agg;
     aggStr += Object.keys(cols)
-      .map((col: string) => `'${col}': ['${(cols[col] ?? []).map(aggFmt).join("', '")}']`)
+      .map((col: string) => `'${col}': [${(cols[col] ?? []).map(aggFmt).join(', ')}]`)
       .join(', ');
     aggStr += '})';
     code.push(aggStr);
   }
-  if (!cfg.index) {
+  // aggregating by column already results in a dataframe
+  if (!cfg.index?.length && cfg.agg.type === AggregationOperationType.FUNC) {
     code[code.length - 1] = `${code[code.length - 1]}.to_frame().T`;
   }
   return code;

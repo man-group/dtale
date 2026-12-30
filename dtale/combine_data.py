@@ -24,10 +24,19 @@ class CombineData(object):
         return "\n".join(self.builder.build_code())
 
 
+def build_columns(dataset, is_merge=False):
+    """The columns to load from a dataset, in the order they were selected."""
+    cols = dataset.get("columns")
+    if not cols:
+        return None
+    if is_merge:
+        cols = cols + [c for c in dataset["index"] or [] if c not in cols]
+    return cols
+
+
 def build_df(dataset, is_merge=False):
     data = global_state.get_data(dataset["dataId"])
-    cols = dataset.get("columns")
-    cols = list(set(cols + (dataset["index"] if is_merge else []))) if cols else None
+    cols = build_columns(dataset, is_merge)
     if cols:
         data = data[cols]
     if is_merge and dataset["index"]:
@@ -39,18 +48,20 @@ def build_code_data(datasets, is_merge=False):
     code = ["import dtale\n"]
 
     def build_idx(index):
-        return ".setIndex(['{}'])".format("','".join(index))
+        return ".set_index({!r})".format(index)
 
     def build_cols(columns):
-        return "[['{}']]".format("','".join(columns)) if columns else ""
+        return "[{!r}]".format(columns) if columns else ""
 
     for idx, dataset in enumerate(datasets, 1):
         code.append(
-            "df{idx} = dtale.get_instance('{id}').data{index}{cols}".format(
+            "df{idx} = dtale.get_instance('{id}').data{cols}{index}".format(
                 idx=idx,
                 id=dataset["dataId"],
-                index="" if is_merge else build_idx(dataset["index"]),
-                cols=build_cols(dataset.get("columns")),
+                index=(
+                    build_idx(dataset["index"]) if is_merge and dataset["index"] else ""
+                ),
+                cols=build_cols(build_columns(dataset, is_merge)),
             )
         )
     return code
@@ -111,7 +122,7 @@ class MergeBuilder(object):
                 )
             sort_param = ", sort=True" if sort else ""
             indicator_param = (
-                ", indicator='merge_{}".format(ind_id) if indicator else ""
+                ", indicator='merge_{}'".format(ind_id) if indicator else ""
             )
             return (
                 "df = {df1}.merge({df2}, how='{how}', left_index=True, right_index=True"
@@ -145,7 +156,7 @@ class StackBuilder(object):
         return pd.concat([build_df(dataset) for dataset in self.datasets], **kwargs)
 
     def build_code(self):
-        code = build_code_data(self.datasets, is_merge=True)
+        code = build_code_data(self.datasets)
         ignore_index = self.config.get("ignoreIndex")
         ignore_index_param = ", ignore_index=True" if ignore_index else ""
         code.append(
