@@ -187,9 +187,9 @@ def chart_url_params(search):
                 ]
             }
 
-        params["query"] = " and ".join(
-            [p for p in [params.get("query") or "", group_filter] if p != ""]
-        )
+        if params.get("query"):
+            group_filter = "({}) and {}".format(params["query"], group_filter)
+        params["query"] = group_filter
         del params["group_filter"]
         params["cpg"] = False
 

@@ -152,7 +152,28 @@ def test_inner_build_query():
 def test_inner_build_query_with_query_param():
     settings = {"columnFilters": {"foo": {"query": "`foo` == 1"}}}
     result = query.inner_build_query(settings, query="`bar` > 2")
-    assert "`foo` == 1 and `bar` > 2" == result
+    assert "`foo` == 1 and (`bar` > 2)" == result
+
+    # a custom query on its own is left as it is
+    assert query.inner_build_query({}, query="`bar` > 2") == "`bar` > 2"
+
+
+@pytest.mark.unit
+def test_custom_query_with_or():
+    df = pd.DataFrame(dict(desk=["A", "A", "B", "B"], pnl=[5, -5, 50, -50]))
+    custom_query = "pnl > 10 or pnl < 0"
+
+    settings = {"columnFilters": {"desk": {"query": "`desk` == 'A'"}}}
+    result = query.inner_build_query(settings, query=custom_query)
+    assert query.run_query(df, result)["pnl"].tolist() == [-5]
+
+    settings["invertFilter"] = True
+    result = query.inner_build_query(settings, query=custom_query)
+    assert query.run_query(df, result)["pnl"].tolist() == [5, 50, -50]
+
+    settings = {"outlierFilters": {"pnl": {"query": "`pnl` > 20"}}}
+    result = query.inner_build_query(settings, query="desk == 'A' or pnl < 0")
+    assert len(query.run_query(df, result, ignore_empty=True)) == 0
 
 
 @pytest.mark.unit
