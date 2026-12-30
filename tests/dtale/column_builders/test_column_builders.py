@@ -124,7 +124,7 @@ def test_winsorize_missing_values():
                 col.fillna(-1), pd.Series(expected + missing).fillna(-1)
             ),
         )
-        scope = dict(pd=pd, data=df)
+        scope = dict(pd=pd, df=df)
         exec(builder.build_code()[0], scope)
         pd.testing.assert_series_equal(scope["winsorized_data"], builder.build_column())
 

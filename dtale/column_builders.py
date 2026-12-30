@@ -1,5 +1,4 @@
 # coding=utf-8
-import json
 import random
 import six
 import string
@@ -18,7 +17,7 @@ from strsimpy.normalized_levenshtein import NormalizedLevenshtein
 import dtale.global_state as global_state
 import dtale.pandas_util as pandas_util
 from dtale.translations import text
-from dtale.utils import classify_type, apply, find_dtype_formatter
+from dtale.utils import classify_type, apply, make_list
 
 
 class ColumnBuilder(object):
@@ -135,8 +134,8 @@ class StringColumnBuilder(object):
 
     def build_code(self):
         cols, join_char = (self.cfg.get(p) for p in ["cols", "joinChar"])
-        data_str = "data[['{cols}']].astype('str').fillna('nan').agg('{join_char}'.join, axis=1)".format(
-            cols="', '".join(cols), join_char=join_char
+        data_str = "df[['{cols}']].astype('str').fillna('nan').agg({join_char}.join, axis=1)".format(
+            cols="', '".join(cols), join_char=repr(join_char)
         )
         return (
             "df.loc[:, '{name}'] = pd.Series({data_str}, index=df.index, name='{name}')"
@@ -161,12 +160,12 @@ class ConcatenateColumnBuilder(object):
             left=(
                 "df['{}'].astype('str')".format(left["col"])
                 if "col" in left
-                else left["val"]
+                else repr(left["val"])
             ),
             right=(
                 "df['{}'].astype('str')".format(right["col"])
                 if "col" in right
-                else right["val"]
+                else repr(right["val"])
             ),
         )
 
@@ -191,18 +190,22 @@ class ReplaceColumnBuilder(object):
         )
 
     def build_code(self):
+        return "df.loc[:, '{name}'] = {code}".format(
+            name=self.name, code=self.build_replace_code()
+        )
+
+    def build_replace_code(self):
         col, search, replacement, case, regex = (
             self.cfg.get(p)
             for p in ["col", "search", "replacement", "caseSensitive", "regex"]
         )
         kwargs = ""
         if pandas_util.check_pandas_version("0.23.0"):
-            kwargs = ", regex='{}'".format("True" if regex else "False")
-
-        return "data['{col}'].str.replace('{search}', '{replacement}', case={case}{kwargs})".format(
+            kwargs = ", regex={}".format("True" if regex else "False")
+        return "df['{col}'].str.replace({search}, {replacement}, case={case}{kwargs})".format(
             col=col,
-            search=search,
-            replacement=replacement,
+            search=repr(search),
+            replacement=repr(replacement),
             case="True" if case else "False",
             kwargs=kwargs,
         )
@@ -267,9 +270,9 @@ class DatetimeColumnBuilder(object):
         [freq, how] = conversion_key.split("_")
         freq = FREQ_MAPPING[freq]
         return (
-            "{name}_data = data[['{col}']].set_index('{col}').index.to_period('{freq}')'"
+            "period_data = df[['{col}']].set_index('{col}').index.to_period('{freq}')"
             ".to_timestamp(how='{how}').normalize()\n"
-            "df.loc[:, '{name}'] = pd.Series({name}_data, index=df.index, name='{name}')"
+            "df.loc[:, '{name}'] = pd.Series(period_data, index=df.index, name='{name}')"
         ).format(name=self.name, col=self.cfg["col"], freq=freq, how=how)
 
 
@@ -320,34 +323,26 @@ class BinsColumnBuilder(object):
         bins_code = []
         if operation == "cut":
             bins_code.append(
-                "{name}_data = pd.cut(df['{col}'], bins={bins})".format(
-                    name=self.name, col=col, bins=bins
-                )
+                "bin_data = pd.cut(df['{col}'], bins={bins})".format(col=col, bins=bins)
             )
         else:
             bins_code.append(
-                "{name}_data = pd.qcut(df['{col}'], q={bins})".format(
-                    name=self.name, col=col, bins=bins
-                )
+                "bin_data = pd.qcut(df['{col}'], q={bins})".format(col=col, bins=bins)
             )
         if labels:
             labels_str = ", ".join(
                 [
-                    "{}: {}".format(idx, json.dumps(cat))
+                    "{}: {}".format(idx, repr(cat))
                     for idx, cat in enumerate(labels.split(","))
                 ]
             )
             labels_str = "{" + labels_str + "}"
-            bins_code.append(
-                "{name}_cats = {labels}".format(name=self.name, labels=labels_str)
-            )
+            bins_code.append("bin_cats = {labels}".format(labels=labels_str))
         else:
             bins_code.append(
-                "{name}_cats = {{idx: str(cat) for idx, cat in enumerate({name}_data.cat.categories)}}".format(
-                    name=self.name
-                )
+                "bin_cats = {idx: str(cat) for idx, cat in enumerate(bin_data.cat.categories)}"
             )
-        s_str = "df.loc[:, '{name}'] = pd.Series({name}_data.cat.codes.map({name}_cats), index=df.index, name='{name}')"
+        s_str = "df.loc[:, '{name}'] = pd.Series(bin_data.cat.codes.map(bin_cats), index=df.index, name='{name}')"
         bins_code.append(s_str.format(name=self.name))
         return "\n".join(bins_code)
 
@@ -429,24 +424,22 @@ class RandomColumnBuilder(object):
         rand_type = self.cfg["type"]
         if "string" == rand_type:
             kwargs = []
-            if self.cfg.get("length") != 10:
-                kwargs.append("size={size}".format(size=self.cfg.get("length")))
+            if self.cfg.get("length", 10) != 10:
+                kwargs.append("size={size}".format(size=int(self.cfg["length"])))
             if self.cfg.get("chars"):
-                kwargs.append("chars='{chars}'".format(chars=self.cfg.get("chars")))
+                kwargs.append("chars={}".format(repr(self.cfg["chars"])))
             kwargs = ", ".join(kwargs)
             return (
-                "\nimport number\nimport random\n\n"
-                "def id_generator(size=1500, chars=string.ascii_uppercase + string.digits):\n"
+                "\nimport random\nimport string\n\n"
+                "def id_generator(size=10, chars=string.ascii_uppercase + string.digits):\n"
                 "\treturn ''.join(random.choice(chars) for _ in range(size))\n\n"
-                "df.loc[:, '{name}'] = pd.Series([id_generator({kwargs}) for _ in range(len(df)], index=df.index)"
+                "df.loc[:, '{name}'] = pd.Series([id_generator({kwargs}) for _ in range(len(df))], index=df.index)"
             ).format(kwargs=kwargs, name=self.name)
-            return "df.loc[:, '{name}'] = df['{col}'].dt.{property}".format(
-                name=self.name, **self.cfg
-            )
 
         if "bool" == rand_type:
             return (
-                "df.loc[:, '{name}'] = pd.Series(np.random.choice([True, False], len(df)), index=data.index"
+                "\nimport numpy as np\n\n"
+                "df.loc[:, '{name}'] = pd.Series(np.random.choice([True, False], len(df)), index=df.index)"
             ).format(name=self.name)
         if "date" == rand_type:
             start = pd.Timestamp(self.cfg.get("start") or "19000101")
@@ -455,12 +448,13 @@ class RandomColumnBuilder(object):
             timestamps = self.cfg.get("timestamps") is True
             if timestamps:
                 code = (
+                    "\nimport numpy as np\n\n"
                     "def pp(start, end, n):\n"
                     "\tstart_u = start.value // 10 ** 9\n"
                     "\tend_u = end.value // 10 ** 9\n"
                     "\treturn pd.DatetimeIndex(\n"
                     "\t\t(10 ** 9 * np.random.randint(start_u, end_u, n, dtype=np.int64)).view('M8[ns]')\n"
-                    ")\n\n"
+                    "\t)\n\n"
                     "df.loc[:, '{name}'] = pd.Series(\n"
                     "\tpp(pd.Timestamp('{start}'), pd.Timestamp('{end}'), len(df)), index=df.index\n"
                     ")"
@@ -472,9 +466,10 @@ class RandomColumnBuilder(object):
             else:
                 freq = ", freq='B'" if business_days else ""
                 code = (
+                    "\nimport numpy as np\n\n"
                     "dates = pd.date_range('{start}', '{end}'{freq})\n"
-                    "dates = [dates[i] for i in np.random.randint(0, len(dates) - 1, size=len(data))]\n"
-                    "df.loc[:, '{name}'] = pd.Series(dates, index=data.index)"
+                    "dates = [dates[i] for i in np.random.randint(0, len(dates) - 1, size=len(df))]\n"
+                    "df.loc[:, '{name}'] = pd.Series(dates, index=df.index)"
                 ).format(
                     name=self.name,
                     start=start.strftime("%Y%m%d"),
@@ -487,10 +482,10 @@ class RandomColumnBuilder(object):
                 self.cfg.get("choices")
                 or "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z"
             )
-            choices = choices.split(",")
-            return "df.loc[:, '{name}'] = pd.Series(np.random.choice({choices}, len(df)), index=df.index)".format(
-                choices="', '".join(choices), name=self.name
-            )
+            return (
+                "\nimport numpy as np\n\n"
+                "df.loc[:, '{name}'] = pd.Series(np.random.choice({choices}, len(df)), index=df.index)"
+            ).format(choices=repr(choices.split(",")), name=self.name)
 
         if "int" == rand_type:
             low = self.cfg.get("low", 0)
@@ -654,29 +649,25 @@ class TypeConversionColumnBuilder(object):
                     code.format(s=s, name=self.name, kwargs=date_kwargs)
                 )
             elif to_type == "int":
-                return self._wrap_code(
-                    (
-                        "s = {s}"
-                        "if s.str.startswith('0x').any():\n"
-                        "\tdef str_hex_to_int(v):\n"
-                        "\t\treturn v if pd.isnull(v) else int(v, base=16)\n"
-                        "\tstr_data = s.apply(str_hex_to_int)\n"
-                        "else:\n"
-                        "\tstr_data = s.astype('float').astype('int')\n"
-                        "pd.Series(str_data, name='{name}', index=s.index)"
-                    ).format(s=s, name=self.name)
-                )
+                return (
+                    "s = {s}\n"
+                    "if s.str.startswith('0x').any():\n"
+                    "\tdef str_hex_to_int(v):\n"
+                    "\t\treturn v if pd.isnull(v) else int(v, base=16)\n"
+                    "\tstr_data = s.apply(str_hex_to_int)\n"
+                    "else:\n"
+                    "\tstr_data = s.astype('float').astype('int')\n"
+                    "df.loc[:, '{name}'] = pd.Series(str_data, name='{name}', index=s.index)"
+                ).format(s=s, name=self.name)
             elif to_type == "float":
-                return self._wrap_code(
-                    (
-                        "s = {s}"
-                        "if s.str.startswith('0x').any():\n"
-                        "\tstr_data = s.apply(float.fromhex)\n"
-                        "else:\n"
-                        "\tstr_data = pd.to_numeric(s, errors='coerce')\n"
-                        "pd.Series(str_data, name='{name}', index=s.index)"
-                    ).format(s=s, name=self.name)
-                )
+                return (
+                    "s = {s}\n"
+                    "if s.str.startswith('0x').any():\n"
+                    "\tstr_data = s.apply(float.fromhex)\n"
+                    "else:\n"
+                    "\tstr_data = pd.to_numeric(s, errors='coerce')\n"
+                    "df.loc[:, '{name}'] = pd.Series(str_data, name='{name}', index=s.index)"
+                ).format(s=s, name=self.name)
             else:
                 if from_type.startswith("mixed"):
                     if to_type == "float":
@@ -686,20 +677,20 @@ class TypeConversionColumnBuilder(object):
                             )
                         )
                     elif to_type == "bool":
-                        return self._wrap_code(
-                            (
-                                "def _process_mixed_bool(v):\n"
-                                "from six import string_types\n\n"
-                                "\tif isinstance(v, bool):\n"
-                                "\t\treturn v\n"
-                                "\tif isinstance(v, string_types):\n"
-                                "\t\treturn dict(true=True, false=False).get(v.lower(), np.nan)\n"
-                                "\treturn np.nan\n\n"
-                                "pd.Series({s}.apply(_process_mixed_bool), name='{name}', index={s}.index)"
-                            ).format(s=s, name=self.name)
-                        )
+                        return (
+                            "\nimport numpy as np\nfrom six import string_types\n\n"
+                            "def _process_mixed_bool(v):\n"
+                            "\tif isinstance(v, bool):\n"
+                            "\t\treturn v\n"
+                            "\tif isinstance(v, string_types):\n"
+                            "\t\treturn dict(true=True, false=False).get(v.lower(), np.nan)\n"
+                            "\treturn np.nan\n\n"
+                            "df.loc[:, '{name}'] = pd.Series(\n"
+                            "\t{s}.apply(_process_mixed_bool), name='{name}', index={s}.index\n"
+                            ")"
+                        ).format(s=s, name=self.name)
                 return self._wrap_code(
-                    "pd.Series({s}.astype({to_type}), name='{name}', index={s}.index)".format(
+                    "pd.Series({s}.astype('{to_type}'), name='{name}', index={s}.index)".format(
                         s=s, to_type=to_type, name=self.name
                     )
                 )
@@ -769,12 +760,12 @@ class TypeConversionColumnBuilder(object):
         elif classifier == "F":  # str, int, hex
             if to_type == "hex":
                 return self._wrap_code(
-                    "pd.Series(s.apply(float.hex), name='{name}', index={s}.index)".format(
+                    "pd.Series({s}.apply(float.hex), name='{name}', index={s}.index)".format(
                         s=s, name=self.name
                     )
                 )
             return self._wrap_code(
-                "pd.Series(s.astype('{to_type}'), name='{name}', index={s}.index)".format(
+                "pd.Series({s}.astype('{to_type}'), name='{name}', index={s}.index)".format(
                     s=s, to_type=to_type, name=self.name
                 )
             )
@@ -787,14 +778,13 @@ class TypeConversionColumnBuilder(object):
                             s=s, name=self.name
                         )
                     )
-                return self._wrap_code(
-                    (
-                        "pd.Series(\n"
-                        "\t{s}.apply(lambda x: time.mktime(x.timetuple())).astype(int), \n"
-                        "name='{name}', index={s}.index\n"
-                        ")"
-                    ).format(s=s, name=self.name)
-                )
+                return (
+                    "\nimport time\n\n"
+                    "df.loc[:, '{name}'] = pd.Series(\n"
+                    "\t{s}.apply(lambda x: time.mktime(x.timetuple())).astype(int),\n"
+                    "\tname='{name}', index={s}.index\n"
+                    ")"
+                ).format(s=s, name=self.name)
             return self._wrap_code(
                 "pd.Series({s}.dt.strftime('{fmt}'), name='{name}', index={s}.index)".format(
                     fmt=self.cfg.get("fmt") or "%Y%m%d", s=s, name=self.name
@@ -802,7 +792,7 @@ class TypeConversionColumnBuilder(object):
             )
         elif classifier == "B":
             return self._wrap_code(
-                "pd.Series(s.astype('{to_type}'), name='{name}', index={s}.index)".format(
+                "pd.Series({s}.astype('{to_type}'), name='{name}', index={s}.index)".format(
                     s=s, to_type=to_type, name=self.name
                 )
             )
@@ -826,9 +816,9 @@ class TransformColumnBuilder(object):
         group, col, agg = (self.cfg.get(p) for p in ["group", "col", "agg"])
         code = (
             "pd.Series(\n"
-            "\tdata.groupby(['{group}'])['{col}'].transform('{agg}'), index=data.index, name='{name}'\n"
+            "\tdf.groupby(['{group}'])['{col}'].transform('{agg}'), index=df.index, name='{name}'\n"
             ")"
-        ).format(name=self.name, col=col, agg=agg, group="','".join(group))
+        ).format(name=self.name, col=col, agg=agg, group="','".join(make_list(group)))
         return "df.loc[:, '{name}'] = {code}".format(name=self.name, code=code)
 
 
@@ -890,13 +880,11 @@ class WinsorizeColumnBuilder(object):
         ).format(params=winsorize_params)
         if len(group or []):
             code += (
-                "winsorized_data = data.groupby(['{group}'])['{col}'].transform(winsorize_series)\n"
-            ).format(group="', '".join(group), col=col)
+                "winsorized_data = df.groupby(['{group}'])['{col}'].transform(winsorize_series)\n"
+            ).format(group="', '".join(make_list(group)), col=col)
         else:
-            code += "winsorized_data = winsorize_series(data['{col}'])\n".format(
-                col=col
-            )
-        code += "winsorized_data = pd.Series(winsorized_data, index=data.index, name='{name}')".format(
+            code += "winsorized_data = winsorize_series(df['{col}'])\n".format(col=col)
+        code += "winsorized_data = pd.Series(winsorized_data, index=df.index, name='{name}')".format(
             name=self.name
         )
         return [code, "df.loc[:, '{name}'] = winsorized_data".format(name=self.name)]
@@ -924,7 +912,7 @@ class ZScoreNormalizeColumnBuilder(object):
         col = self.cfg.get("col")
         return (
             "df.loc[:, '{name}'] = pd.Series(\n"
-            "\t(data['{col}'] - data['{col}'].mean()) / data['{col}'].std(ddof=0), index=data.index, name='{name}'\n"
+            "\t(df['{col}'] - df['{col}'].mean()) / df['{col}'].std(ddof=0), index=df.index, name='{name}'\n"
             ")"
         ).format(name=self.name, col=col)
 
@@ -1007,7 +995,7 @@ class SimilarityColumnBuilder(object):
         elif algo == "jaccard":
             base_import = (
                 "\nfrom strsimpy.jaccard import Jaccard\n" "similarity = Jaccard({k})"
-            ).format(k=str(self.cfg.get("k", "")))
+            ).format(k=int(self.cfg.get("k", 3)))
             if normalized:
                 import_str = (
                     "\nfrom dtale.column_builders import SimilarityNormalizeWrapper\n"
@@ -1018,8 +1006,8 @@ class SimilarityColumnBuilder(object):
 
         return (
             "{import_str}\n"
-            "distances = data[['{left}', '{right}']].fillna('').apply(lambda rec: similarity.distance(*rec))\n"
-            "df.loc[:, '{name}'] = pd.Series(distances, index=data.index, name='{name}')"
+            "distances = df[['{left}', '{right}']].fillna('').apply(lambda rec: similarity.distance(*rec), axis=1)\n"
+            "df.loc[:, '{name}'] = pd.Series(distances, index=df.index, name='{name}')"
         ).format(name=self.name, left=left_col, right=right_col, import_str=import_str)
 
 
@@ -1081,8 +1069,8 @@ class StandardizedColumnBuilder(object):
 
         return (
             "{import_str}\n"
-            "standardized = transformer.fit_transform(data[['{col}']]).reshape(-1)\n"
-            "df.loc[:, '{name}'] = pd.Series(standardized, index=data.index, name='{name}')"
+            "standardized = transformer.fit_transform(df[['{col}']]).reshape(-1)\n"
+            "df.loc[:, '{name}'] = pd.Series(standardized, index=df.index, name='{name}')"
         ).format(name=self.name, col=col, import_str=import_str)
 
 
@@ -1159,23 +1147,23 @@ class EncoderColumnBuilder(object):
             return (
                 "\nfrom sklearn.preprocessing import OrdinalEncoder\n"
                 "is_nan = df['{col}'].isnull()\n"
-                "ordinals = OrdinalEncoder().fit_transform(df[['{col}']]).reshape(-1)\n"
+                "ordinals = OrdinalEncoder().fit_transform(df[['{col}']].astype('str')).reshape(-1)\n"
                 "df.loc[:, '{name}'] = pd.Series(ordinals, index=df.index, name='{name}').where(~is_nan, 0)"
             ).format(col=col, name=self.name)
         elif algo == "label":
             return (
                 "\nfrom sklearn.preprocessing import LabelEncoder\n"
-                "is_nan = df['{col}'].isnull()"
-                "labels = OrdinalEncoder().fit_transform(df['{col}'])\n"
+                "is_nan = df['{col}'].isnull()\n"
+                "labels = LabelEncoder().fit_transform(df['{col}'].astype('str'))\n"
                 "df.loc[:, '{name}'] = pd.Series(labels, index=df.index, name='{name}').where(~is_nan, 0)"
             ).format(col=col, name=self.name)
         elif algo == "feature_hasher":
             return (
                 "\nfrom sklearn.feature_extraction import FeatureHasher\n"
                 "hasher = FeatureHasher(n_features={n}, input_type='string')\n"
-                "features = hasher.transform(data['{col}'].fillna('nan').astype('str')).toarray()\n"
+                "features = hasher.transform(df[['{col}']].fillna('nan').astype('str').values).toarray()\n"
                 "features = pd.DataFrame(features, index=df.index)\n"
-                "features.columns = ['{col}_' + col2 for col2 in features.columns]\n"
+                "features.columns = ['{col}_' + str(col2) for col2 in features.columns]\n"
                 "for i in range(len(features.columns)):\n"
                 "\tnew_col = features.iloc[:, i]\n"
                 "\tdf.loc[:, str(new_col.name)] = new_col"
@@ -1539,12 +1527,14 @@ class RollingBuilder(object):
         rolling_kwargs_str = ", ".join(rolling_kwargs_str)
         if rolling_kwargs.get("on"):
             code = [
-                "rolling_vals = df[['{}', '{}']].rolling(",
+                "rolling_vals = df[['{}', '{}']].rolling(".format(
+                    col, rolling_kwargs["on"]
+                ),
                 "\t{}{}".format(
                     window,
                     "" if not rolling_kwargs_str else ", {}".format(rolling_kwargs_str),
                 ),
-                ").{}()['{}']".format(comp, col),
+                ")['{}'].{}()".format(col, comp),
             ]
         else:
             code = [
@@ -1560,7 +1550,7 @@ class RollingBuilder(object):
                 )
             ]
         return code + [
-            "df.loc[:, '{name}'] = pd.Series(colling_vals, index=df.index, name='{name}')".format(
+            "df.loc[:, '{name}'] = pd.Series(rolling_vals, index=df.index, name='{name}')".format(
                 name=self.name
             )
         ]
@@ -1619,15 +1609,18 @@ class CumsumColumnBuilder(object):
         group = self.cfg.get("group")
         group_code = ""
         if group:
-            group_code = ".groupby(['{}'])".format("','".join(group))
+            group_code = ".groupby(['{}'])".format("','".join(make_list(group)))
         return (
-            "cumsum = pd.DataFrame(\n"
-            "\t(data{group}['{cols}'].cumsum(axis=0), index=data.index\n"
-            ")\n"
+            "cumsum = pd.DataFrame(df{group}[['{cols}']].cumsum({axis}), index=df.index)\n"
             "for i in range(len(cumsum.columns)):\n"
             "\tnew_col = cumsum.iloc[:, i]\n"
             "\tdf.loc[:, str(new_col.name) + '{name}'] = new_col"
-        ).format(name=self.name, cols="','".join(cols), group=group_code)
+        ).format(
+            name=self.name,
+            cols="','".join(cols),
+            group=group_code,
+            axis="" if pandas_util.is_pandas3() else "axis=0",
+        )
 
 
 class ShiftBuilder(object):
@@ -1635,33 +1628,57 @@ class ShiftBuilder(object):
         self.name = name
         self.cfg = cfg
 
+    def _load_fill_value(self):
+        # this is always text if it comes from the popup
+        value, dtype = (self.cfg.get(p) for p in ["fillValue", "dtype"])
+        if value is None or not pandas_util.check_pandas_version("0.24.0"):
+            return None
+        classifier = classify_type(dtype)
+        if classifier == "S":
+            return value
+        if isinstance(value, six.string_types):
+            value = value.strip()
+            if value.lower() in ["", "nan", "none"]:
+                return None
+        if classifier == "I":
+            try:
+                return int(value)
+            except ValueError:
+                return float(value)
+        if classifier == "F":
+            return float(value)
+        if classifier == "B":
+            bools = {"true": True, "1": True, "false": False, "0": False}
+            if str(value).lower() not in bools:
+                raise ValueError("{!r} is not a boolean".format(value))
+            return bools[str(value).lower()]
+        if classifier == "D":
+            return pd.Timestamp(value)
+        return value
+
     def build_column(self, data):
-        col, periods, fill_value, dtype = (
-            self.cfg.get(p) for p in ["col", "periods", "fillValue", "dtype"]
-        )
+        col, periods = (self.cfg.get(p) for p in ["col", "periods"])
         kwargs = {}
-        if fill_value is not None and pandas_util.check_pandas_version("0.24.0"):
-            fill_formatter = find_dtype_formatter(dtype)
-            kwargs["fill_value"] = fill_formatter(fill_value)
+        fill_value = self._load_fill_value()
+        if fill_value is not None:
+            kwargs["fill_value"] = fill_value
         return pd.Series(
             data[col].shift(periods or 1, **kwargs), index=data.index, name=self.name
         )
 
     def build_code(self):
-        col, periods, fill_value, dtype = (
-            self.cfg.get(p) for p in ["col", "periods", "fillValue", "dtype"]
-        )
+        col, periods = (self.cfg.get(p) for p in ["col", "periods"])
         kwargs = ""
-        if fill_value is not None and pandas_util.check_pandas_version("0.24.0"):
-            if classify_type(dtype) == "S":
-                kwargs = ", fill_value='{}'".format(fill_value)
-            else:
-                kwargs = ", fill_value={}".format(fill_value)
+        fill_value = self._load_fill_value()
+        if isinstance(fill_value, pd.Timestamp):
+            kwargs = ", fill_value=pd.Timestamp({!r})".format(str(fill_value))
+        elif fill_value is not None:
+            kwargs = ", fill_value={!r}".format(fill_value)
         return (
             "df.loc[:, '{name}'] = pd.Series(\n"
-            "\t(data['{col}'].shift({periods}{kwargs}), index=data.index, name='{name}'\n"
+            "\tdf['{col}'].shift({periods}{kwargs}), index=df.index, name='{name}'\n"
             ")"
-        ).format(name=self.name, col=col, periods=periods, kwargs=kwargs)
+        ).format(name=self.name, col=col, periods=periods or 1, kwargs=kwargs)
 
 
 class ExpandingBuilder(object):
@@ -1681,7 +1698,7 @@ class ExpandingBuilder(object):
         col, periods, agg = (self.cfg.get(p) for p in ["col", "periods", "agg"])
         return (
             "df.loc[:, '{name}'] = pd.Series(\n"
-            "\t(data['{col}'].expanding({periods}).{agg}(), index=data.index, name='{name}'\n"
+            "\tdf['{col}'].expanding({periods}).{agg}(), index=df.index, name='{name}'\n"
             ")"
         ).format(name=self.name, col=col, periods=periods or 1, agg=agg)
 
@@ -1702,11 +1719,11 @@ class SubstringBuilder(object):
         col, start, end = (self.cfg.get(p) for p in ["col", "start", "end"])
         if start == 0:
             return (
-                "df.loc[:, '{name}'] = pd.Series(data['{col}'].str[:{end}], index=data.index, name='{name}')"
+                "df.loc[:, '{name}'] = pd.Series(df['{col}'].str[:{end}], index=df.index, name='{name}')"
             ).format(name=self.name, col=col, end=end)
         return (
             "df.loc[:, '{name}'] = pd.Series(\n"
-            "\t(data['{col}'].str.slice({start}, {end}), index=data.index, name='{name}'\n"
+            "\tdf['{col}'].str.slice({start}, {end}), index=df.index, name='{name}'\n"
             ")"
         ).format(name=self.name, col=col, start=start, end=end)
 
@@ -1725,9 +1742,9 @@ class SplitBuilder(object):
     def build_code(self):
         col, delimiter = (self.cfg.get(p) for p in ["col", "delimiter"])
         return (
-            "splits = data['{col}'].str.split('{delimiter}'), expand=True)\n"
-            "splits.columns = ['{name}_' + col2 for col2 in splits.columns]\n"
+            "splits = df['{col}'].str.split({delimiter}, expand=True)\n"
+            "splits.columns = ['{name}_' + str(col2) for col2 in splits.columns]\n"
             "for i in range(len(splits.columns)):\n"
             "\tnew_col = splits.iloc[:, i]\n"
             "\tdf.loc[:, str(new_col.name)] = new_col"
-        ).format(col=col, delimiter=delimiter, name=self.name)
+        ).format(col=col, delimiter=repr(delimiter), name=self.name)
