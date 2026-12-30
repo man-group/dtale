@@ -601,13 +601,10 @@ def test_correlations_code_export(missing, encode_strings):
     # more than 8 columns, so that the list of columns is split over two lines
     expected = pd.DataFrame(resp["data"]).set_index("column").astype("float")
     assert len(expected) == (13 if encode_strings else 10)
-    pd.testing.assert_frame_equal(
-        corr_data.set_index("column")[expected.columns],
-        expected,
-        check_names=False,
-        check_index_type=False,
-        check_column_type=False,
-        atol=1e-5,
+    corr_data = corr_data.set_index("column")[expected.columns]
+    assert list(corr_data.index) == list(expected.index)
+    np.testing.assert_allclose(
+        corr_data.values.astype("float"), expected.values, atol=1e-5
     )
 
 
