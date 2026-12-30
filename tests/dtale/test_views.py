@@ -16,7 +16,7 @@ import dtale.pandas_util as pandas_util
 
 from dtale.app import build_app
 from dtale.pandas_util import check_pandas_version
-from dtale.utils import DuplicateDataError, parse_version
+from dtale.utils import DuplicateDataError, dict_merge, parse_version
 from tests import ExitStack, pdt
 from tests.dtale import build_data_inst, build_settings, build_dtypes
 from tests.dtale.test_charts import build_col_def
@@ -2036,6 +2036,63 @@ def test_get_data(unittest, test_data):
             ),
             "should update dtypes on data structure change",
         )
+
+
+@pytest.mark.unit
+def test_highlight_filter_uses_index_values():
+    import dtale.predefined_filters as predefined_filters
+    import dtale.views as views
+
+    global_state.clear_store()
+    df = pd.DataFrame(dict(a=[10, 95, 30, 80, 20]))
+    views.startup(URL, data=df, data_id="1")
+    global_state.set_settings(
+        "1",
+        dict_merge(
+            global_state.get_settings("1"),
+            dict(highlightFilter=True, columnFilters=dict(a=dict(query="`a` > 50"))),
+        ),
+    )
+
+    def load(ids, **params):
+        params = dict(ids=json.dumps(ids), **params)
+        with app.test_client() as c:
+            results = c.get("/dtale/data/1", query_string=params).json["results"]
+        return [
+            (results[i]["a"], results[i].get("__filtered", False))
+            for i in sorted(results)
+        ]
+
+    expected = [(10, False), (95, True), (30, False), (80, True), (20, False)]
+    assert load(["0-4"]) == expected
+
+    sort = json.dumps([["a", "DESC"]])
+    expected = [(95, True), (80, True), (30, False), (20, False), (10, False)]
+    assert load(["0-4"], sort=sort) == expected
+    assert load(["0", "1", "2", "3", "4"], sort=sort) == expected
+    assert load(["1-3"], sort=sort) == expected[1:4]
+
+    # rows dropped by a predefined filter
+    predefined_filters.set_filters(
+        [
+            dict(
+                name="min_a",
+                column="a",
+                input_type="input",
+                handler=lambda df, val: df[df["a"] >= val],
+            )
+        ]
+    )
+    try:
+        global_state.get_settings("1")["predefinedFilters"] = dict(
+            min_a=dict(value=30, active=True)
+        )
+        expected = [(95, True), (30, False), (80, True)]
+        assert load(["0-2"]) == expected
+        assert load(["0", "1", "2"]) == expected
+    finally:
+        predefined_filters.set_filters([])
+        global_state.clear_store()
 
 
 @pytest.mark.unit

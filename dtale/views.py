@@ -2998,6 +2998,7 @@ def get_data(data_id):
             highlight_filter=highlight_filter,
         )
         if highlight_filter:
+            # these are index values, which differ from the row positions once the data is sorted
             data, filtered_indexes = data
         global_state.set_settings(data_id, curr_settings)
 
@@ -3019,7 +3020,10 @@ def get_data(data_id):
                         results[sub_range[0]] = dict_merge(
                             {IDX_COL: sub_range[0]}, sub_df[0]
                         )
-                        if highlight_filter and sub_range[0] in filtered_indexes:
+                        if (
+                            highlight_filter
+                            and data.index[sub_range[0]] in filtered_indexes
+                        ):
                             results[sub_range[0]]["__filtered"] = True
                     else:
                         [start, end] = sub_range
@@ -3031,7 +3035,7 @@ def get_data(data_id):
                         sub_df = f.format_dicts(sub_df.itertuples())
                         for i, d in zip(range(start, end + 1), sub_df):
                             results[i] = dict_merge({IDX_COL: i}, d)
-                            if highlight_filter and i in filtered_indexes:
+                            if highlight_filter and data.index[i] in filtered_indexes:
                                 results[i]["__filtered"] = True
     columns = [
         dict(name=IDX_COL, dtype="int64", visible=True)
