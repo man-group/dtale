@@ -809,16 +809,23 @@ class TransformColumnBuilder(object):
     def build_column(self, data):
         group, col, agg = (self.cfg.get(p) for p in ["group", "col", "agg"])
         return pd.Series(
-            data.groupby(group)[col].transform(agg), index=data.index, name=self.name
+            data.groupby(group)[col].transform(pandas_util.agg_func(agg)),
+            index=data.index,
+            name=self.name,
         )
 
     def build_code(self):
         group, col, agg = (self.cfg.get(p) for p in ["group", "col", "agg"])
         code = (
             "pd.Series(\n"
-            "\tdf.groupby(['{group}'])['{col}'].transform('{agg}'), index=df.index, name='{name}'\n"
+            "\tdf.groupby(['{group}'])['{col}'].transform({agg}), index=df.index, name='{name}'\n"
             ")"
-        ).format(name=self.name, col=col, agg=agg, group="','".join(make_list(group)))
+        ).format(
+            name=self.name,
+            col=col,
+            agg=pandas_util.agg_func_code(agg),
+            group="','".join(make_list(group)),
+        )
         return "df.loc[:, '{name}'] = {code}".format(name=self.name, code=code)
 
 

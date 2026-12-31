@@ -3,7 +3,7 @@ import { withTranslation, WithTranslation } from 'react-i18next';
 
 import { ColumnDef } from '../../dtale/DataViewerState';
 import { BaseOption } from '../../redux/state/AppState';
-import { resampleAggs } from '../analysis/filters/Constants';
+import { aggCallCode, resampleAggs } from '../analysis/filters/Constants';
 import ColumnSelect from '../create/ColumnSelect';
 import { LabeledSelect } from '../create/LabeledSelect';
 
@@ -23,7 +23,7 @@ export const validate = (cfg: BaseTimeseriesConfig): string | undefined => {
 export const buildCode = (cfg: BaseTimeseriesConfig): string => {
   const { agg, index, col } = cfg;
   if (agg) {
-    return `s = df.groupby('${index}')['${col}'].${agg}()`;
+    return `s = df.groupby('${index}')['${col}']${aggCallCode(agg)}`;
   }
   return `s = df.set_index('${index}')['${col}'].sort_index()`;
 };

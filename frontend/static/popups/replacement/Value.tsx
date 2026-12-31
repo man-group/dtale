@@ -6,7 +6,7 @@ import ButtonToggle from '../../ButtonToggle';
 import { BaseOption } from '../../redux/state/AppState';
 import { RemovableError } from '../../RemovableError';
 import { capitalize } from '../../stringUtils';
-import { pivotAggs as buildPivotAggs } from '../analysis/filters/Constants';
+import { aggParamCode, pivotAggs as buildPivotAggs } from '../analysis/filters/Constants';
 import { CreateColumnCodeSnippet } from '../create/CodeSnippet';
 import { ColumnSelectInput } from '../create/ColumnSelect';
 import { DtaleSelect } from '../create/LabeledSelect';
@@ -58,7 +58,9 @@ export const buildCode = (col: string, colType: string, cfgs: ValueConfig[]): Cr
     }
     const valStr = valConverter(value, colType);
     if (type === ValueConfigType.AGG) {
-      replacements.push(`\t${valStr}: getattr(df['${col}'], '${replace}')(),`);
+      const aggCode =
+        replace === 'mad' ? `df['${col}'].pipe(${aggParamCode(replace)})` : `getattr(df['${col}'], '${replace}')()`;
+      replacements.push(`\t${valStr}: ${aggCode},`);
     } else if (type === ValueConfigType.RAW) {
       replacements.push(`\t${valStr}: ${valConverter(replace, colType)},`);
     } else {
