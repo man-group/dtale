@@ -6,6 +6,7 @@ import { buildCode as concatenate } from '../../../popups/create/CreateConcatena
 import { buildCode as cumsum } from '../../../popups/create/CreateCumsum';
 import { buildCode as datetime } from '../../../popups/create/CreateDatetime';
 import { buildCode as encoder } from '../../../popups/create/CreateEncoder';
+import { buildCode as expanding } from '../../../popups/create/CreateExpanding';
 import { buildCode as replace } from '../../../popups/create/CreateReplace';
 import { buildCode as shift } from '../../../popups/create/CreateShift';
 import { buildCode as standardize } from '../../../popups/create/CreateStandardized';
@@ -353,5 +354,15 @@ describe('popup code preview edge cases', () => {
   it('replaces a missing value', () => {
     const cfgs = [{ type: ValueConfigType.RAW, value: 'nan', replace: 'x' }];
     expect(value('foo', 'string', cfgs)).toContain("\tnp.nan: 'x',");
+  });
+});
+
+describe('expanding preview', () => {
+  it.each([
+    ['mad', "df['a'].expanding(2).apply(lambda s: (s - s.mean()).abs().mean(), raw=False)"],
+    ['prod', "df['a'].expanding(2).apply(lambda s: s.prod(), raw=False)"],
+    ['sum', "df['a'].expanding(2).sum()"],
+  ])('builds code for %s', (agg, expected) => {
+    expect(expanding({ col: 'a', periods: 2, agg })).toBe(expected);
   });
 });

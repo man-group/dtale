@@ -26,11 +26,19 @@ export const validateExpandingCfg = (t: TFunction, cfg: ExpandingConfig): string
   return undefined;
 };
 
+const EXPANDING_FUNCS: Record<string, string> = {
+  mad: 'lambda s: (s - s.mean()).abs().mean()',
+  prod: 'lambda s: s.prod()',
+};
+
 export const buildCode = (cfg: ExpandingConfig): CreateColumnCodeSnippet => {
   if (!cfg.col || !cfg.agg) {
     return undefined;
   }
-  return `df['${cfg.col}'].expanding(${cfg.periods ?? 1}).${cfg.agg}()`;
+  // expanding windows don't have their own version of every aggregation
+  const func = EXPANDING_FUNCS[cfg.agg];
+  const aggCode = func ? `apply(${func}, raw=False)` : `${cfg.agg}()`;
+  return `df['${cfg.col}'].expanding(${cfg.periods ?? 1}).${aggCode}`;
 };
 
 const CreateExpanding: React.FC<BaseCreateComponentProps & WithTranslation> = ({

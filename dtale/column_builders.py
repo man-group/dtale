@@ -1707,6 +1707,13 @@ class ShiftBuilder(object):
         ).format(name=self.name, col=col, periods=periods or 1, kwargs=kwargs)
 
 
+# aggregations which expanding windows don't have their own version of
+EXPANDING_FUNCS = dict(
+    mad=(pandas_util.mad, pandas_util.MAD_CODE),
+    prod=(lambda s: s.prod(), "lambda s: s.prod()"),
+)
+
+
 class ExpandingBuilder(object):
     def __init__(self, name, cfg):
         self.name = name
@@ -1714,19 +1721,24 @@ class ExpandingBuilder(object):
 
     def build_column(self, data):
         col, periods, agg = (self.cfg.get(p) for p in ["col", "periods", "agg"])
-        return pd.Series(
-            getattr(data[col].expanding(periods or 1), agg)(),
-            index=data.index,
-            name=self.name,
-        )
+        expanding = data[col].expanding(periods or 1)
+        if agg in EXPANDING_FUNCS:
+            values = expanding.apply(EXPANDING_FUNCS[agg][0], raw=False)
+        else:
+            values = getattr(expanding, agg)()
+        return pd.Series(values, index=data.index, name=self.name)
 
     def build_code(self):
         col, periods, agg = (self.cfg.get(p) for p in ["col", "periods", "agg"])
+        if agg in EXPANDING_FUNCS:
+            agg_code = "apply({}, raw=False)".format(EXPANDING_FUNCS[agg][1])
+        else:
+            agg_code = "{}()".format(agg)
         return (
             "df.loc[:, '{name}'] = pd.Series(\n"
-            "\tdf['{col}'].expanding({periods}).{agg}(), index=df.index, name='{name}'\n"
+            "\tdf['{col}'].expanding({periods}).{agg_code}, index=df.index, name='{name}'\n"
             ")"
-        ).format(name=self.name, col=col, periods=periods or 1, agg=agg)
+        ).format(name=self.name, col=col, periods=periods or 1, agg_code=agg_code)
 
 
 class SubstringBuilder(object):

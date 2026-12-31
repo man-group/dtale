@@ -65,7 +65,8 @@ def run_agg(obj, agg):
 
 def run_agg_code(agg):
     """Code for :meth:`dtale.pandas_util.run_agg`, to be added after the object"""
-    if agg_func(agg) is mad:
+    # the formula in every version, older pandas can't run "mad" if a column has that name
+    if agg == "mad":
         return ".agg({})".format(MAD_CODE)
     return ".{}()".format(agg)
 
