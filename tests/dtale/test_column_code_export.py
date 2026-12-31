@@ -108,6 +108,7 @@ BUILDERS = [
     ("rolling", dict(col="f", comp="mean", window="2", min_periods="1")),
     ("rolling", dict(col="g", comp="sum", window="2", on="d")),
     ("exponential_smoothing", dict(col="g", alpha=0.5)),
+    ("exponential_smoothing", dict(col="f", alpha=0.5)),
     ("cumsum", dict(cols=["i", "g"])),
     ("cumsum", dict(cols=["i", "g"], group=["t"])),
     ("shift", dict(col="i", periods=2, dtype="int64")),

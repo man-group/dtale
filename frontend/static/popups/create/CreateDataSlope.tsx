@@ -28,6 +28,7 @@ export const buildCode = (cfg: DataSlopeConfig): CreateColumnCodeSnippet => {
   return [
     `diffs = df['${cfg.col}'].diff().bfill()`,
     'diffs.loc[diffs < 0] = -1',
+    'diffs.loc[diffs > 0] = 1',
     'g = (~(diffs == diffs.shift(1))).cumsum()',
   ];
 };

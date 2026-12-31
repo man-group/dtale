@@ -1477,6 +1477,7 @@ class TimeseriesDataSlopeBuilder(object):
         col = self.cfg.get("col")
         diffs = data[col].diff().bfill()
         diffs.loc[diffs < 0] = -1
+        diffs.loc[diffs > 0] = 1
         g = (~(diffs == diffs.shift(1))).cumsum()
         return pd.Series(g, index=data.index, name=self.name)
 
@@ -1485,6 +1486,7 @@ class TimeseriesDataSlopeBuilder(object):
         return [
             "diffs = df['{}'].diff().bfill()".format(col),
             "diffs.loc[diffs < 0] = -1",
+            "diffs.loc[diffs > 0] = 1",
             "g = (~(diffs == diffs.shift(1))).cumsum()",
             "df.loc[:, '{name}'] = pd.Series(g, index=df.index, name='{name}')".format(
                 name=self.name
@@ -1577,7 +1579,11 @@ class ExponentialSmoothingBuilder(object):
         s = data[col].values
         result = [s[0]]
         for n in range(1, len(s)):
-            result.append(alpha * s[n] + (1 - alpha) * result[n - 1])
+            if pd.isnull(s[n]) or pd.isnull(result[n - 1]):
+                # repeat the last value until there is data again
+                result.append(result[n - 1] if pd.isnull(s[n]) else s[n])
+            else:
+                result.append(alpha * s[n] + (1 - alpha) * result[n - 1])
         return pd.Series(result, index=data.index, name=self.name)
 
     def build_code(self):
@@ -1586,7 +1592,10 @@ class ExponentialSmoothingBuilder(object):
             "s = df['{}'].values".format(col),
             "result = [s[0]]",
             "for n in range(1, len(s)):",
-            "\tresult.append({alpha} * s[n] + (1 - {alpha}) * result[n - 1])".format(
+            "\tif pd.isnull(s[n]) or pd.isnull(result[n - 1]):",
+            "\t\tresult.append(result[n - 1] if pd.isnull(s[n]) else s[n])",
+            "\telse:",
+            "\t\tresult.append({alpha} * s[n] + (1 - {alpha}) * result[n - 1])".format(
                 alpha=alpha
             ),
             "df.loc[:, '{name}'] = pd.Series(result, index=df.index, name='{name}')".format(
