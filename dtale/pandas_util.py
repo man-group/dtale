@@ -56,8 +56,9 @@ def agg_func_code(agg):
 
 def run_agg(obj, agg):
     """Runs an aggregation on a dataframe or on the output of :code:`groupby` or :code:`resample`"""
-    # in older versions of pandas "mad" can also be a column with that name
-    if agg == "mad" and (is_pandas2() or not callable(getattr(obj, "mad", None))):
+    # groups in older versions of pandas can't run "mad" if there's a column with that name
+    columns = getattr(getattr(obj, "obj", obj), "columns", [])
+    if agg == "mad" and (is_pandas2() or "mad" in columns or not hasattr(obj, "mad")):
         return mad(obj) if isinstance(obj, pd.Series) else obj.agg(mad)
     return getattr(obj, agg)()
 
