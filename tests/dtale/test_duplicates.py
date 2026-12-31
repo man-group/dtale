@@ -81,6 +81,34 @@ def test_columns(unittest):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "keep, expected",
+    [("first", ["a", "d", "e"]), ("last", ["c", "d", "e"]), ("none", ["d", "e"])],
+)
+def test_columns_with_several_duplicates(keep, expected):
+    df = pd.DataFrame(dict(a=[1, 2], b=[1, 2], c=[1, 2], d=[3, 4], e=[5, 6]))
+    checker = DuplicateCheck("1", "columns", {"keep": keep}).checker
+    output, code = checker.remove(df)
+    assert list(output.columns) == expected
+
+    scope = dict(df=df)
+    exec(code, scope)
+    assert list(scope["df"].columns) == expected
+
+
+@pytest.mark.unit
+def test_columns_all_duplicates():
+    df = pd.DataFrame(dict(a=[1, 2], b=[1, 2], c=[1, 2]))
+    for keep, expected in [("first", ["a"]), ("last", ["c"])]:
+        checker = DuplicateCheck("1", "columns", {"keep": keep}).checker
+        assert list(checker.remove(df)[0].columns) == expected
+
+    checker = DuplicateCheck("1", "columns", {"keep": "none"}).checker
+    with pytest.raises(RemoveAllDataException):
+        checker.remove(df)
+
+
+@pytest.mark.unit
 def test_column_names(unittest):
     import dtale.global_state as global_state
 
