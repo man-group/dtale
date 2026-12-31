@@ -6,6 +6,7 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+from six import PY3
 
 import dtale.global_state as global_state
 import dtale.pandas_util as pandas_util
@@ -46,6 +47,13 @@ def export_data(client, data_id):
     scope = dict(df=source_data())
     exec(code, scope)
     return scope["df"]
+
+
+def assert_same_data(output, expected):
+    # python 2.7 mixes str & unicode in the column names
+    pd.testing.assert_frame_equal(
+        output, expected, check_like=True, check_column_type=PY3
+    )
 
 
 def conversion(col, to, from_type, **kwargs):
@@ -140,6 +148,8 @@ BUILDERS = [
 def test_created_column(col_type, cfg, name):
     if col_type == "replace" and not pandas_util.check_pandas_version("0.23.0"):
         pytest.skip("no regex argument")
+    if cfg.get("algo") == "jaccard" and not PY3:
+        pytest.skip("strsimpy does not support jaccard in python 2.7")
     with app.test_client() as c:
         data_id = startup()
         resp = c.get(
@@ -149,9 +159,7 @@ def test_created_column(col_type, cfg, name):
         assert resp["success"], resp.get("error")
         expected = global_state.get_data(data_id)
         assert len(expected.columns) > len(source_data().columns)
-        pd.testing.assert_frame_equal(
-            export_data(c, data_id), expected, check_like=True
-        )
+        assert_same_data(export_data(c, data_id), expected)
 
 
 @pytest.mark.unit
@@ -206,9 +214,7 @@ def test_partial_replacement(name):
         assert resp["success"], resp.get("error")
         output = export_data(c, data_id)
         assert output[name or "t"][0] == "it'sb"
-        pd.testing.assert_frame_equal(
-            output, global_state.get_data(data_id), check_like=True
-        )
+        assert_same_data(output, global_state.get_data(data_id))
 
 
 @pytest.mark.unit
