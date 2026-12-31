@@ -179,6 +179,8 @@ def date_freq_handler(df):
                 code = "df.set_index('{col}').index.hour.values"
                 freq_grp = df.set_index(col).index.hour.values
             else:
+                if freq == "H" and pandas_util.check_pandas_version("2.2.0"):
+                    freq = "h"  # pandas 3 removed the uppercase name
                 code = "df.set_index('{col}').index.to_period('{freq}').to_timestamp(how='end').values"
                 freq_grp = (
                     df.set_index(col)
@@ -202,79 +204,87 @@ def convert_date_val_to_date(group_val):
 
 
 def group_filter_handler(col_def, group_val, group_classifier):
+    """
+    Builds the filter for one group of a chart.
+
+    :param col_def: column or date column with a frequency, see :meth:`dtale.charts.utils.date_freq_handler`
+    :type col_def: str
+    :param group_val: value of the group. For most date frequencies this is the last moment of the period
+    :param group_classifier: classifier of the group column, see :meth:`dtale.utils.classify_type`
+    :type group_classifier: str
+    :return: filter for the output of :meth:`dtale.charts.utils.retrieve_chart_data` and the label of the group
+    :rtype: tuple of str
+    """
     col_def_segs = col_def.split(CHART_JOINER_CHAR)
     if len(col_def_segs) > 1:
         col, freq = col_def_segs
+        # the chart data holds "date||M" rather than "date"
+        col_key = build_col_key(col_def)
         if group_val == "NaN":
-            return (
-                "{col} != {col}".format(col=build_col_key(col)),
-                "{}: NaN".format(col),
-            )
+            return "{col} != {col}".format(col=col_key), "{}: NaN".format(col)
+        if freq in ["WD", "H2"]:
+            # these are floats if there are missing dates
+            group_val = int(float(group_val))
         if freq == "WD":
             return (
-                "{}.dt.dayofweek == {}".format(build_col_key(col), group_val),
+                "{} == {}".format(col_key, group_val),
                 "{}.dt.dayofweek: {}".format(col, group_val),
             )
         elif freq == "H2":
             return (
-                "{}.dt.hour == {}".format(build_col_key(col), group_val),
+                "{} == {}".format(col_key, group_val),
                 "{}.dt.hour: {}".format(col, group_val),
             )
-        elif freq == "H":
-            ts_val = pd.Timestamp(group_val)
-            day = ts_val.strftime("%Y%m%d")
-            hour = ts_val.hour
+
+        ts_val = convert_date_val_to_date(group_val)
+        if freq == "H":
             return (
-                "{col}.dt.date == '{day}' and {col}.dt.hour == {hour}".format(
-                    col=build_col_key(col), day=day, hour=hour
+                "{col} >= '{start}' and {col} < '{end}'".format(
+                    col=col_key,
+                    start=ts_val.strftime("%Y%m%d %H:00:00"),
+                    end=(ts_val + pd.Timedelta(hours=1)).strftime("%Y%m%d %H:00:00"),
                 ),
                 "{col}.dt.date: {day}, {col}.dt.hour: {hour}".format(
-                    col=col, day=day, hour=hour
+                    col=col, day=ts_val.strftime("%Y%m%d"), hour=ts_val.hour
                 ),
             )
-        elif freq == "D":
-            ts_val = convert_date_val_to_date(group_val)
+        elif freq in ["D", "W"]:
             day = ts_val.strftime("%Y%m%d")
+            label = "{}.dt.date: {}".format(col, day)
+            if freq == "W":
+                year, week, _ = ts_val.isocalendar()
+                label = "{col}.dt.year: {year}, {col}.dt.week: {week}".format(
+                    col=col, year=year, week=week
+                )
             return (
-                "{col}.dt.date == '{day}'".format(col=build_col_key(col), day=day),
-                "{}.dt.date: {}".format(col, day),
-            )
-        elif freq == "W":
-            ts_val = convert_date_val_to_date(group_val)
-            return (
-                "{col}.dt.year == {year} and {col}.dt.week == {week}".format(
-                    col=build_col_key(col), year=ts_val.year, week=ts_val.week
+                "{col} >= '{start}' and {col} < '{end}'".format(
+                    col=col_key,
+                    start=day,
+                    end=(ts_val + pd.Timedelta(days=1)).strftime("%Y%m%d"),
                 ),
-                "{col}.dt.year: {year}, {col}.dt.week: {week}".format(
-                    col=col, year=ts_val.year, week=ts_val.week
-                ),
+                label,
             )
         elif freq == "M":
-            ts_val = convert_date_val_to_date(group_val)
             return (
                 "{col}.dt.year == {year} and {col}.dt.month == {month}".format(
-                    col=build_col_key(col), year=ts_val.year, month=ts_val.month
+                    col=col_key, year=ts_val.year, month=ts_val.month
                 ),
                 "{col}.dt.year: {year}, {col}.dt.month: {month}".format(
                     col=col, year=ts_val.year, month=ts_val.month
                 ),
             )
         elif freq == "Q":
-            ts_val = convert_date_val_to_date(group_val)
             return (
                 "{col}.dt.year == {year} and {col}.dt.quarter == {quarter}".format(
-                    col=build_col_key(col), year=ts_val.year, quarter=ts_val.quarter
+                    col=col_key, year=ts_val.year, quarter=ts_val.quarter
                 ),
                 "{col}.dt.year: {year}, {col}.dt.quarter: {quarter}".format(
                     col=col, year=ts_val.year, quarter=ts_val.quarter
                 ),
             )
         elif freq == "Y":
-            ts_val = convert_date_val_to_date(group_val)
             return (
-                "{col}.dt.year == {year}".format(
-                    col=build_col_key(col), year=ts_val.year
-                ),
+                "{col}.dt.year == {year}".format(col=col_key, year=ts_val.year),
                 "{}.dt.year: {}".format(col, ts_val.year),
             )
     if group_val == "NaN":
@@ -316,8 +326,9 @@ def build_group_inputs_filter(df, group_inputs):
 
     def _group_filter(group_val):
         for gc, gv in group_val.items():
-            classifier = classify_type(dtypes[gc])
-            yield group_filter_handler(gc, gv, classifier)
+            # maps only have "date" here, not "date||M"
+            col = gc if gc in dtypes else gc.split(CHART_JOINER_CHAR)[0]
+            yield group_filter_handler(gc, gv, classify_type(dtypes[col]))
 
     def _full_filter():
         for group_val in group_inputs:
@@ -773,6 +784,9 @@ def build_base_chart(
     final_cols = y_cols + z_cols
     if group_col is not None and len(group_col):
         for col in make_list(group_col):
+            if group_type != "bins" and col not in raw_data.columns:
+                # weekdays & hours of a date column are floats here if there are missing dates
+                continue
             classifier = classify_type(find_dtype(data[col]))
             if classifier == "F" or (classifier == "I" and group_type == "bins"):
                 if data[col].isnull().all():
