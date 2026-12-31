@@ -20,12 +20,12 @@ def load_describe(column_series, additional_aggs=None):
         for agg in additional_aggs:
             if agg == "mode":
                 mode = column_series.mode().values
-                desc["mode"] = np.nan if len(mode) > 1 else mode[0]
+                desc["mode"] = mode[0] if len(mode) == 1 else np.nan
                 code.append(
                     (
                         "# mode\n"
                         "mode = df['{col}'].mode().values\n"
-                        "stats['mode'] = np.nan if len(mode) > 1 else mode[0]"
+                        "stats['mode'] = mode[0] if len(mode) == 1 else np.nan"
                     ).format(col=column_series.name)
                 )
                 continue

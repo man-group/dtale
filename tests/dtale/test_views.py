@@ -1511,6 +1511,28 @@ def test_describe_string_uniques():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("dtype", ["object", "datetime64[ns]", "category", "Int64"])
+def test_describe_column_without_values(dtype):
+    from dtale.views import build_dtypes_state, format_data
+
+    if dtype == "Int64" and not check_pandas_version("1.0.0"):
+        pytest.skip("requires pandas 1.0.0 or higher")
+
+    values = pd.Series([None, None, None], dtype="object").astype(dtype)
+    df, _ = format_data(pd.DataFrame({"empty": values}))
+    with app.test_client() as c:
+        build_data_inst({c.port: df})
+        build_dtypes({c.port: build_dtypes_state(df)})
+
+        response_data = c.get(
+            "/dtale/describe/{}".format(c.port), query_string=dict(col="empty")
+        ).get_json()
+        assert response_data["success"], response_data.get("error")
+        assert response_data["describe"]["missing_ct"] == "3"
+        assert "uniques" not in response_data
+
+
+@pytest.mark.unit
 def test_describe_sequential_diffs():
     from dtale.views import build_dtypes_state, format_data
 
