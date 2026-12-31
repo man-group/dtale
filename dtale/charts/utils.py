@@ -625,15 +625,25 @@ def compute_rolling(df, cols, idx_cols, rolling_cfgs, dropna=True):
             "', '".join(idx_cols)
         )
     )
+    if group_cols:
+        groups = pandas_util.groupby(df, group_cols, dropna=dropna)
+        groups_code = pandas_util.groupby_code(group_cols, dropna=dropna)
+        if not dropna:
+            # pandas 1.1 can't run "transform" on missing groups, so use the number of each group
+            groups = df.groupby(groups.ngroup().values)
+            code.append(
+                "chart_data_groups = chart_data{}.ngroup().values".format(groups_code)
+            )
+            groups_code = ".groupby(chart_data_groups)"
     for col in cols:
         window, comp = rolling_cfgs[col]
         window = int(window)
         if group_cols:
-            vals = pandas_util.groupby(df, group_cols, dropna=dropna)[col].transform(
+            vals = groups[col].transform(
                 lambda x, window=window, comp=comp: getattr(x.rolling(window), comp)()
             )
             col_code = "{}['{}'].transform(lambda x: x.rolling({}).{}())".format(
-                pandas_util.groupby_code(group_cols, dropna=dropna), col, window, comp
+                groups_code, col, window, comp
             )
         else:
             vals = getattr(df[col].rolling(window), comp)()

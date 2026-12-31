@@ -65,10 +65,21 @@ def test_rolling_by_group(kwargs, group):
 
 @pytest.mark.skipif(not pandas_util.has_dropna(), reason="requires groupby dropna")
 def test_rolling_keeps_missing_group():
-    data, _ = build_base_chart(
-        source_data(), "date", ["val"], group_col=["missing"], dropna=False, **ROLLING
+    df = source_data()
+    data, code = build_base_chart(
+        df, "date", ["val"], group_col=["missing"], dropna=False, **ROLLING
     )
+    output = run_code(code)
     assert sorted(data["data"]) == ["(missing: NaN)", "(missing: a)"]
+    for name, is_missing in [("NaN", True), ("a", False)]:
+        expected = expected_rolling(
+            df[df["missing"].isnull() == is_missing], "val", 3, "mean"
+        )
+        # the rows without a full window are also kept
+        vals = data["data"]["(missing: {})".format(name)]["val||rolling"]
+        assert vals == [None, None] + expected
+        code_data = output[output["missing"].isnull() == is_missing]["val||rolling"]
+        assert list(code_data.dropna().round(6)) == expected
 
 
 @pytest.mark.unit
