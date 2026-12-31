@@ -548,25 +548,32 @@ def build_agg_data(
         ]
         if len(groups) == 1:
             groups = groups[0]
-            code = "chart_data = chart_data[['{}']].drop_duplicates()".format(
-                "','".join(idx_cols + aggs["drop_duplicates"])
-            )
+            code = [
+                "chart_data = chart_data[['{}']].drop_duplicates()".format(
+                    "','".join(idx_cols + aggs["drop_duplicates"])
+                )
+            ]
         else:
             groups = pd.merge(*groups, on=idx_cols, how="outer")
-            code = (
-                "idx_cols = ['{}']\n"
-                "agg_cols = ['{}']\n"
-                "chart_data = pd.merge(\n"
-                "\t*[chart_data[idx_cols + [col]].drop_duplicates() for col in agg_cols],\n"
-                "\ton=idx_cols,\n"
-                "\thow='outer'\n"
-                ")"
-            ).format("','".join(idx_cols), "','".join(aggs["drop_duplicates"]))
+            code = [
+                (
+                    "idx_cols = ['{}']\n"
+                    "agg_cols = ['{}']\n"
+                    "chart_data = pd.merge(\n"
+                    "\t*[chart_data[idx_cols + [col]].drop_duplicates() for col in agg_cols],\n"
+                    "\ton=idx_cols,\n"
+                    "\thow='outer'\n"
+                    ")"
+                ).format("','".join(idx_cols), "','".join(aggs["drop_duplicates"]))
+            ]
         group_cols = [
             "{}{}drop_duplicates".format(col, CHART_JOINER_CHAR)
             for col in aggs["drop_duplicates"]
         ]
         groups.columns = idx_cols + group_cols
+        code.append(
+            "chart_data.columns = ['{}']".format("','".join(idx_cols + group_cols))
+        )
     else:
         groups = pandas_util.groupby(df, idx_cols, dropna=dropna)
         groups, code, group_cols = compute_aggs(
@@ -580,8 +587,8 @@ def build_agg_data(
         groups = groups.reindex(full_idx).fillna(0)
         code += [
             "idx_cols = ['{cols}']".format(cols="', '".join(idx_cols)),
-            "full_idx = pd.MultiIndex.from_product([df[c].unique() for c in idx_cols], names=idx_cols)"
-            "chart_data = chart_data.reindex(full_idx).fillna(0)",
+            "full_idx = pd.MultiIndex.from_product([chart_data[c].unique() for c in idx_cols], names=idx_cols)",
+            "chart_data = chart_data.set_index(idx_cols).reindex(full_idx).fillna(0).reset_index()",
         ]
     if groups.index.name != "index":
         return groups.reset_index(), code, group_cols
@@ -615,34 +622,34 @@ def compute_aggs(df, groups, aggs, idx_cols, group_col, dropna=True):
     for curr_agg, curr_agg_cols in aggs.items():
         chart_data_key = "chart_data_{}".format(curr_agg)
         if curr_agg in ["pctsum", "pctct"]:
-            func = "sum" if curr_agg == "pctsum" else "size"
             subidx_cols = [c for c in idx_cols if c not in make_list(group_col)]
-            calc_group = getattr(groups[curr_agg_cols], func)()
-            calc_group = (
-                calc_group
-                / getattr(
-                    pandas_util.groupby(df, subidx_cols, dropna=dropna)[curr_agg_cols],
-                    func,
-                )()
-                * 100
-            )
-            if isinstance(calc_group, pd.Series):
-                calc_group.name = curr_agg_cols[0]
-                calc_group = calc_group.to_frame()
-
-            if len(curr_agg_cols) > 1:
-                groups.columns = curr_agg_cols
-            elif len(curr_agg_cols) == 1:
-                groups.name = curr_agg_cols[0]
-            code = (
-                "{chart_data} = chart_data{groupby}[['{agg_cols}']].{agg}()\n"
-                "{chart_data} = {chart_data} / {chart_data}{subgroupby}.{agg}()"
-            )
+            subgroups = pandas_util.groupby(df, subidx_cols, dropna=dropna)
+            if curr_agg == "pctsum":
+                calc_group = (
+                    groups[curr_agg_cols].sum() / subgroups[curr_agg_cols].sum()
+                )
+                code = (
+                    "{chart_data} = chart_data{groupby}[['{agg_cols}']].sum()\n"
+                    "{chart_data} = {chart_data} / chart_data{subgroupby}[['{agg_cols}']].sum() * 100"
+                )
+            else:
+                pct = groups.size() / subgroups.size()
+                calc_group = pd.concat([pct] * len(curr_agg_cols), axis=1)
+                calc_group.columns = curr_agg_cols
+                code = (
+                    "{chart_data} = chart_data{groupby}.size()\n"
+                    "{chart_data} = {chart_data} / chart_data{subgroupby}.size() * 100\n"
+                    "{chart_data} = pd.concat([{chart_data}] * {ct}, axis=1)"
+                )
+            calc_group = calc_group * 100
+            if len(idx_cols) > 1:
+                # older versions of pandas change the order of the levels when dividing
+                calc_group = calc_group.reorder_levels(idx_cols)
             code = code.format(
                 groupby=pandas_util.groupby_code(idx_cols, dropna=dropna),
                 subgroupby=pandas_util.groupby_code(subidx_cols, dropna=dropna),
-                agg_cols="', '".join(make_list(curr_agg_cols)),
-                agg=func,
+                agg_cols="', '".join(curr_agg_cols),
+                ct=len(curr_agg_cols),
                 chart_data=chart_data_key,
             )
             all_code.append(code)
@@ -665,8 +672,8 @@ def compute_aggs(df, groups, aggs, idx_cols, group_col, dropna=True):
                     "\tfor col in ['{agg_cols}']:\n"
                     "\t\tyield groups[[col]].apply(\n"
                     "\t\t\tlambda x: x.sort_values(by=col, ascending=True).{agg_func}(1)\n"
-                    "\t\t)\n\n"
-                    "{chart_data} = pd.DataFrame(list(_build_first_last()), columns=['{agg_cols}'])"
+                    "\t\t).reset_index(-1, drop=True)\n\n"
+                    "{chart_data} = pd.concat(list(_build_first_last()), axis=1)"
                 ).format(
                     groupby=pandas_util.groupby_code(idx_cols, dropna=dropna),
                     agg_cols="', '".join(curr_agg_cols),
