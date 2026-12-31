@@ -514,24 +514,19 @@ def build_agg_data(
             raise NotImplementedError(
                 "Rolling computations have not been implemented for 3-dimensional charts!"
             )
-        window, comp = map(inputs.get, ["rolling_win", "rolling_comp"])
-        agg_df = df.set_index(x).rolling(window=window)
-        agg_df = pd.DataFrame({c: getattr(agg_df[c], comp)() for c in y})
-        agg_df = agg_df.reset_index()
-        code = [
-            "chart_data = chart_data.set_index('{x}').rolling(window={window})".format(
-                x=x, window=window
-            ),
-            "chart_data = pd.DataFrame({'"
-            + ", ".join(
-                ["'{c}': chart_data['{c}'].{comp}()".format(c=c, comp=comp) for c in y]
-            )
-            + "})",
-            "chart_data = chart_data.reset_index()",
-        ]
-        return agg_df, code, y
 
     aggs = build_aggs(y, z, agg, extended_aggregation)
+    if is_agg:
+        rolling_cfgs = {
+            col: (inputs.get("rolling_win"), inputs.get("rolling_comp"))
+            for col in agg_cols
+        }
+    else:
+        rolling_cfgs = {
+            ext_agg["col"]: (ext_agg.get("window"), ext_agg.get("rolling_comp"))
+            for ext_agg in extended_aggregation
+            if ext_agg["agg"] == "rolling"
+        }
 
     if "drop_duplicates" in aggs:
         groups = [
@@ -561,7 +556,13 @@ def build_agg_data(
     else:
         groups = pandas_util.groupby(df, idx_cols, dropna=dropna)
         groups, code, group_cols = compute_aggs(
-            df, groups, aggs, idx_cols, group_col, dropna=dropna
+            df,
+            groups,
+            aggs,
+            idx_cols,
+            group_col,
+            dropna=dropna,
+            rolling_cfgs=rolling_cfgs,
         )
 
     if animate_by is not None:
@@ -599,7 +600,55 @@ def parse_final_col(final_col):
     return final_col, None
 
 
-def compute_aggs(df, groups, aggs, idx_cols, group_col, dropna=True):
+def compute_rolling(df, cols, idx_cols, rolling_cfgs, dropna=True):
+    """
+    Applies rolling computations to the rows of each group in the order of the x-axis, the last of the index columns.
+
+    :param rolling_cfgs: window & computation for each column
+    :type rolling_cfgs: dict
+    :return: dataframe with one row for each input row & the code for building it
+    :rtype: tuple of :class:`pandas:pandas.DataFrame`, str
+    """
+    group_cols = idx_cols[:-1]
+    rolling_data = {}
+    code = []
+    if group_cols and dropna:
+        # older versions of pandas return fewer rows from "transform" if there are missing groups
+        df = df.dropna(subset=group_cols)
+        code.append(
+            "chart_data = chart_data.dropna(subset=['{}'])".format(
+                "', '".join(group_cols)
+            )
+        )
+    code.append(
+        "chart_data_rolling = pd.DataFrame(index=chart_data.set_index(['{}']).index)".format(
+            "', '".join(idx_cols)
+        )
+    )
+    for col in cols:
+        window, comp = rolling_cfgs[col]
+        window = int(window)
+        if group_cols:
+            vals = pandas_util.groupby(df, group_cols, dropna=dropna)[col].transform(
+                lambda x, window=window, comp=comp: getattr(x.rolling(window), comp)()
+            )
+            col_code = "{}['{}'].transform(lambda x: x.rolling({}).{}())".format(
+                pandas_util.groupby_code(group_cols, dropna=dropna), col, window, comp
+            )
+        else:
+            vals = getattr(df[col].rolling(window), comp)()
+            col_code = "['{}'].rolling({}).{}()".format(col, window, comp)
+        rolling_data[col] = vals.values
+        code.append(
+            "chart_data_rolling['{}'] = chart_data{}.values".format(col, col_code)
+        )
+    rolling_data = pd.DataFrame(
+        rolling_data, index=df.set_index(idx_cols).index, columns=cols
+    )
+    return rolling_data, "\n".join(code)
+
+
+def compute_aggs(df, groups, aggs, idx_cols, group_col, dropna=True, rolling_cfgs=None):
     all_code = []
     all_calculated_aggs = []
     all_calculated_cols = []
@@ -665,6 +714,13 @@ def compute_aggs(df, groups, aggs, idx_cols, group_col, dropna=True):
                     chart_data=chart_data_key,
                 )
             ]
+        elif curr_agg == "rolling":
+            if len(aggs) > 1 and df.duplicated(idx_cols).any():
+                raise ChartBuildingError(DUPES_MSG.format(", ".join(idx_cols)))
+            calc_group, code = compute_rolling(
+                df, curr_agg_cols, idx_cols, rolling_cfgs, dropna=dropna
+            )
+            all_code.append(code)
         else:
             calc_group = getattr(groups[curr_agg_cols], curr_agg)()
             all_code += [
