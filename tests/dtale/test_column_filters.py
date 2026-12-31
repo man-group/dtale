@@ -483,6 +483,43 @@ def test_security_string_filter_injection():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "cfg,expected",
+    [
+        (dict(action="equals", value=["ann@example.com"]), [0]),
+        (dict(action="equals", value=["ann@example.com", "x"]), [0, 3]),
+        (dict(action="equals", value=["ann@example.com"], operand="ne"), [1, 2, 3]),
+        (dict(action="startswith", raw="bob.b+news@"), [1]),
+        (dict(action="endswith", raw="d@Example.com"), [2]),
+        (dict(action="contains", raw="n@example"), [0]),
+        (dict(action="regex", raw=r"^\w*n@example\.com$"), [0]),
+    ],
+)
+def test_string_filter_email_addresses(cfg, expected):
+    emails = ["ann@example.com", "bob.b+news@example.org", "cid@example.com", "x"]
+    df = pd.DataFrame({"foo": emails})
+    fltr = StringFilter("foo", "S", dict(cfg, type="string")).build_filter()
+    assert list(run_query(df, fltr["query"]).index) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "classification,cfg",
+    [
+        ("S", dict(action="equals", value=["@var"])),
+        ("S", dict(action="equals", value=["foo == @var"])),
+        ("S", dict(action="contains", raw="a@__import__")),
+        ("S", dict(action="contains", raw="a@eval('bad')")),
+        ("S", dict(action="length", raw="1@var")),
+        ("B", dict(action="equals", value=["True@var"])),
+    ],
+)
+def test_security_string_filter_at_sign(classification, cfg):
+    with pytest.raises(ValueError, match="potentially unsafe"):
+        StringFilter("foo", classification, dict(cfg, type="string")).build_filter()
+
+
+@pytest.mark.unit
 def test_security_numeric_filter_injection():
     """Test that code injection attempts via numeric filters are blocked."""
     # Non-numeric value
