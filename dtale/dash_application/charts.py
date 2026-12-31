@@ -35,7 +35,6 @@ from dtale.charts.utils import (
     build_group_inputs_filter,
     check_all_nan,
     check_exceptions,
-    date_freq_handler,
     parse_final_col,
     retrieve_chart_data,
     valid_chart,
@@ -3095,15 +3094,50 @@ def histogram_builder(data_id, export=False, **inputs):
 
 
 def build_map_frames(data, animate_by, frame_builder):
-    freq_handler = date_freq_handler(data)
-    s, _ = freq_handler(animate_by)
-    formatter = find_dtype_formatter(find_dtype(s))
+    formatter = find_dtype_formatter(find_dtype(data[animate_by]))
     frames, slider_steps = [], []
-    for g_name, g in data.groupby(s):
+    for g_name, g in data.groupby(animate_by):
         g_name = formatter(g_name)
         frames.append(dict(data=[frame_builder(g, g_name)], name=g_name))
         slider_steps.append(g_name)
     return frames, slider_steps
+
+
+def aggregate_map_data(data, props, x, y, z=None):
+    """
+    Aggregates the values of a map for each of its locations (and each frame if the map is animated).
+
+    :param data: output of :meth:`dtale.charts.utils.retrieve_chart_data`, so only the selected groups
+    :type data: :class:`pandas:pandas.DataFrame`
+    :param props: output of :meth:`dtale.dash_application.charts.get_map_props`
+    :param x: column with the locations or the latitudes
+    :type x: str
+    :param y: column with the values or the longitudes
+    :type y: str
+    :param z: column with the values if there are latitudes & longitudes
+    :type z: str, optional
+    :return: aggregated data, where the values are still in the column they came from, and its code
+    :rtype: tuple of (:class:`pandas:pandas.DataFrame`, list)
+    """
+    if props.agg in [None, "raw"] or props.map_val is None:
+        return data, []
+    # frames are groups here because "animate_by" would add a zero for each combination of latitude & longitude
+    data, code, (agg_col,) = build_agg_data(
+        data,
+        x,
+        y,
+        {},
+        props.agg,
+        z=z,
+        group_col=props.animate_by,
+        dropna=props.map_dropna,
+    )
+    code.append(
+        "chart_data = chart_data.rename(columns={{'{}': '{}'}})".format(
+            agg_col, props.map_val
+        )
+    )
+    return data.rename(columns={agg_col: props.map_val}), code
 
 
 def map_builder(data_id, export=False, **inputs):
@@ -3166,10 +3200,9 @@ def get_map_props(inputs):
     ]
     MapProps = namedtuple("MapProps", " ".join(props))
     map_props = MapProps(**{p: inputs.get(p) for p in props})
-    map_props._replace(
+    return map_props._replace(
         map_dropna=True if map_props.map_dropna is None else map_props.map_dropna
     )
-    return map_props
 
 
 def build_scattergeo(inputs, raw_data, layout):
@@ -3183,18 +3216,10 @@ def build_scattergeo(inputs, raw_data, layout):
         props.map_group,
         group_val=props.group_val,
     )
-    if props.agg is not None:
-        data, agg_code, _ = build_agg_data(
-            raw_data,
-            props.lat,
-            props.lon,
-            {},
-            props.agg,
-            z=props.map_val,
-            animate_by=props.animate_by,
-            dropna=props.map_dropna,
-        )
-        code += agg_code
+    data, agg_code = aggregate_map_data(
+        data, props, props.lat, props.lon, props.map_val
+    )
+    code += agg_code
 
     geo_layout = {}
     if test_plotly_version("4.5.0") and props.animate_by is None:
@@ -3296,18 +3321,10 @@ def build_mapbox(inputs, raw_data, layout):
         props.map_group,
         group_val=None if props.map_group is None else props.group_val,
     )
-    if props.agg is not None:
-        data, agg_code, _ = build_agg_data(
-            raw_data,
-            props.lat,
-            props.lon,
-            {},
-            props.agg,
-            z=props.map_val,
-            animate_by=props.animate_by,
-            dropna=props.map_dropna,
-        )
-        code += agg_code
+    data, agg_code = aggregate_map_data(
+        data, props, props.lat, props.lon, props.map_val
+    )
+    code += agg_code
 
     # plotly 7 removed the mapbox traces in favor of scattermap (MapLibre)
     scatter_map = getattr(go, "Scattermap", None)
@@ -3407,17 +3424,8 @@ def build_choropleth(inputs, raw_data, layout):
         group_val=props.group_val,
     )
     choropleth_kwargs = {}
-    if props.agg is not None:
-        data, agg_code, _ = build_agg_data(
-            data,
-            props.loc,
-            props.map_val,
-            {},
-            props.agg,
-            animate_by=props.animate_by,
-            dropna=props.map_dropna,
-        )
-        code += agg_code
+    data, agg_code = aggregate_map_data(data, props, props.loc, props.map_val)
+    code += agg_code
     if not len(data):
         raise Exception("No data returned for this computation!")
     dupe_cols = [props.loc]
@@ -3432,7 +3440,7 @@ def build_choropleth(inputs, raw_data, layout):
 
     data = data.dropna(subset=dupe_cols)
     code.append(
-        "chart_data = chart_data.dropna(subset=['{}'])".format(",".join(dupe_cols))
+        "chart_data = chart_data.dropna(subset=['{}'])".format("', '".join(dupe_cols))
     )
     check_exceptions(data[dupe_cols], False, unlimited_data=True, **kwargs)
 
