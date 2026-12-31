@@ -65,9 +65,8 @@ class PartialReplacement(ReplaceColumnBuilder):
         super(PartialReplacement, self).__init__(name, dict_merge(cfg, dict(col=col)))
 
     def build_code(self, data):
-        base_code = super(PartialReplacement, self).build_code()
-        return "df.loc[: '{name}'] = {base_code}".format(
-            name=self.name or self.col, base_code=base_code
+        return "df.loc[:, '{name}'] = {code}".format(
+            name=self.name or self.col, code=self.build_replace_code()
         )
 
 
