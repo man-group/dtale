@@ -616,6 +616,13 @@ class TypeConversionColumnBuilder(object):
                         name=self.name,
                         index=s.index,
                     )
+                if unit == "ms":
+                    epoch = pd.Timestamp(0, tz="UTC").tz_convert(s.dt.tz)
+                    return pd.Series(
+                        (s - epoch) // pd.Timedelta(milliseconds=1),
+                        name=self.name,
+                        index=s.index,
+                    )
                 return pd.Series(
                     apply(s, lambda x: time.mktime(x.timetuple())).astype(int)
                 )
@@ -778,6 +785,14 @@ class TypeConversionColumnBuilder(object):
                             s=s, name=self.name
                         )
                     )
+                if unit == "ms":
+                    return (
+                        "s = {s}\n"
+                        "epoch = pd.Timestamp(0, tz='UTC').tz_convert(s.dt.tz)\n"
+                        "df.loc[:, '{name}'] = pd.Series(\n"
+                        "\t(s - epoch) // pd.Timedelta(milliseconds=1), name='{name}', index=s.index\n"
+                        ")"
+                    ).format(s=s, name=self.name)
                 return (
                     "\nimport time\n\n"
                     "df.loc[:, '{name}'] = pd.Series(\n"
