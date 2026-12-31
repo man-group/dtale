@@ -8,7 +8,7 @@ import { default as ColumnSelect, constructColumnOptionsFilteredByOtherValues } 
 import { useAppSelector } from '../../redux/hooks';
 import { selectPythonVersion } from '../../redux/selectors';
 import { BaseOption } from '../../redux/state/AppState';
-import { pivotAggs } from '../analysis/filters/Constants';
+import { aggCallCode, aggParamCode, pivotAggs } from '../analysis/filters/Constants';
 import { CreateColumnCodeSnippet } from '../create/CodeSnippet';
 import { Checkbox } from '../create/LabeledCheckbox';
 import { DtaleSelect } from '../create/LabeledSelect';
@@ -51,7 +51,7 @@ export const buildCode = (cfg: ReshapeAggregateConfig): CreateColumnCodeSnippet 
     } else if (cfg.agg.func === 'str_joiner') {
       code.push(`${dfStr}.apply("|".join)`);
     } else {
-      code.push(`${dfStr}.${cfg.agg.func}()`);
+      code.push(`${dfStr}${aggCallCode(cfg.agg.func)}`);
     }
   } else if (cfg.agg.type === AggregationOperationType.COL) {
     if (!Object.keys(cfg.agg.cols ?? {}).length) {
@@ -68,7 +68,7 @@ export const buildCode = (cfg: ReshapeAggregateConfig): CreateColumnCodeSnippet 
       } else if (agg === 'str_joiner') {
         return `"|".join`;
       } else {
-        return `'${agg}'`;
+        return aggParamCode(agg);
       }
     };
     aggStr += Object.keys(cols)

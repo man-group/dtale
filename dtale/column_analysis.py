@@ -325,7 +325,7 @@ class CategoryAnalysis(object):
     def build(self, parent):
         hist = pandas_util.groupby(parent.data, self.category_col, dropna=False)[
             [parent.selected_col]
-        ].agg(self.aggs)
+        ].agg([pandas_util.agg_func(agg) for agg in self.aggs])
         hist.columns = hist.columns.droplevel(0)
         hist.columns = ["count", "data"]
         if self.category_agg == "pctsum":
@@ -369,10 +369,10 @@ class CategoryAnalysis(object):
         )
 
         code = [
-            "chart = df{groupby}[['{col}']].agg(['{aggs}'])".format(
+            "chart = df{groupby}[['{col}']].agg([{aggs}])".format(
                 groupby=pandas_util.groupby_code(make_list(self.category_col), False),
                 col=parent.selected_col,
-                aggs="', '".join(self.aggs),
+                aggs=", ".join(map(pandas_util.agg_func_code, self.aggs)),
             ),
             "chart.columns = chart.columns.droplevel(0)",
             'chart.columns = ["count", "data"]',

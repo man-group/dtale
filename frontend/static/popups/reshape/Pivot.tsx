@@ -2,7 +2,7 @@ import * as React from 'react';
 import { WithTranslation, withTranslation } from 'react-i18next';
 
 import { BaseOption } from '../../redux/state/AppState';
-import { pivotAggs as buildPivotAggs } from '../analysis/filters/Constants';
+import { aggParamCode, pivotAggs as buildPivotAggs } from '../analysis/filters/Constants';
 import { CreateColumnCodeSnippet } from '../create/CodeSnippet';
 import ColumnSelect from '../create/ColumnSelect';
 import { Checkbox } from '../create/LabeledCheckbox';
@@ -31,7 +31,7 @@ export const buildCode = (cfg: ReshapePivotConfig): CreateColumnCodeSnippet => {
   const buildStr = (vals: string[]): string => `['${vals.join("', '")}']`;
   code += `index=${buildStr(cfg.index)}, columns=${buildStr(cfg.columns)}, values=${buildStr(cfg.values)}`;
   if (cfg.aggfunc) {
-    code += `, aggfunc='${cfg.aggfunc}'`;
+    code += `, aggfunc=${aggParamCode(cfg.aggfunc)}`;
   }
   code += ')';
   return code;

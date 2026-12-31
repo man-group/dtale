@@ -75,7 +75,7 @@ class PivotBuilder(object):
             self.cfg.get(p) for p in ["index", "columns", "values", "aggfunc"]
         )
         # leave out a missing aggfunc so that pandas uses its default, the mean
-        kwargs = {} if aggfunc is None else dict(aggfunc=aggfunc)
+        kwargs = {} if aggfunc is None else dict(aggfunc=pandas_util.agg_func(aggfunc))
         pivot_data = pd.pivot_table(
             data, values=values, index=index, columns=columns, **kwargs
         )
@@ -92,7 +92,11 @@ class PivotBuilder(object):
         index, columns, values, aggfunc = (
             self.cfg.get(p) for p in ["index", "columns", "values", "aggfunc"]
         )
-        aggfunc_param = "" if aggfunc is None else ", aggfunc={!r}".format(aggfunc)
+        aggfunc_param = (
+            ""
+            if aggfunc is None
+            else ", aggfunc={}".format(pandas_util.agg_func_code(aggfunc))
+        )
         code = [
             "df = pd.pivot_table(df, values={!r}, index={!r}, columns={!r}{})".format(
                 values, index, columns, aggfunc_param
@@ -115,7 +119,7 @@ def custom_agg_handler(agg):
         return stats.gmean
     if agg == "str_joiner":
         return str_joiner
-    return agg
+    return pandas_util.agg_func(agg)
 
 
 def custom_aggregate_handler(cols):
@@ -130,7 +134,13 @@ def custom_agg_code(cols):
         "\t{!r}: [{}]".format(
             col,
             ", ".join(
-                agg if agg in ["gmean", "str_joiner"] else repr(agg) for agg in aggs
+                (
+                    agg
+                    if agg in ["gmean", "str_joiner"]
+                    or pandas_util.agg_func(agg) is pandas_util.mad
+                    else repr(agg)
+                )
+                for agg in aggs
             ),
         )
         for col, aggs in cols.items()
@@ -168,7 +178,7 @@ class AggregateBuilder(object):
                 return (
                     agg_data.agg(stats.gmean)
                     if func == "gmean"
-                    else getattr(agg_data, func)()
+                    else pandas_util.run_agg(agg_data, func)
                 )
             agg_data = agg_data.aggregate(custom_aggregate_handler(cols))
             agg_data.columns = flatten_columns(agg_data)
@@ -179,7 +189,7 @@ class AggregateBuilder(object):
             agg_data = (
                 agg_data.apply(stats.gmean)
                 if func == "gmean"
-                else getattr(agg_data, func)()
+                else pandas_util.run_agg(agg_data, func)
             )
             return agg_data.to_frame().T
 
@@ -196,7 +206,10 @@ class AggregateBuilder(object):
             code.append("from scipy.stats import gmean")
         if "str_joiner" in aggs:
             code.append("\ndef str_joiner(vals):\n\treturn '|'.join(vals)\n")
-        func_code = ".agg(gmean)" if func == "gmean" else ".{}()".format(func)
+        if agg_type != "func" and pandas_util.mad in map(pandas_util.agg_func, aggs):
+            # a named function, so that the names of the columns match
+            code.append("\ndef mad(s):\n\treturn (s - s.mean()).abs().mean()\n")
+        func_code = ".agg(gmean)" if func == "gmean" else pandas_util.run_agg_code(func)
 
         if index:
             dropna_param = (
@@ -277,7 +290,7 @@ class ResampleBuilder(object):
         t_data = data.set_index(index)
         if columns is not None:
             t_data = t_data[columns]
-        t_data = getattr(t_data.resample(normalize_freq(freq)), agg)()
+        t_data = pandas_util.run_agg(t_data.resample(normalize_freq(freq)), agg)
         if not columns or len(columns) > 1:
             t_data.columns = flatten_columns(t_data)
         t_data.index.name = "{}_{}".format(index, freq)
@@ -291,7 +304,13 @@ class ResampleBuilder(object):
         code = ["df = df.set_index({!r})".format(index)]
         if columns is not None:
             code.append("df = df[{!r}]".format(columns))
-        code.append("df = df.resample({!r}).{}()".format(normalize_freq(freq), agg))
+        # resampled data has never had its own version of "mad"
+        agg_code = (
+            ".agg({})".format(pandas_util.MAD_CODE)
+            if agg == "mad"
+            else pandas_util.run_agg_code(agg)
+        )
+        code.append("df = df.resample({!r}){}".format(normalize_freq(freq), agg_code))
         if not columns or len(columns) > 1:
             code.append(flatten_columns_code())
         code.append("df.index.name = {!r}".format("{}_{}".format(index, freq)))

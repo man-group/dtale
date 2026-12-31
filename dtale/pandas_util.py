@@ -37,6 +37,38 @@ def is_pandas3():
     return check_pandas_version("3.0.0")
 
 
+MAD_CODE = "lambda s: (s - s.mean()).abs().mean()"
+
+
+def mad(s):
+    """Mean absolute deviation, pandas 2 removed its own version"""
+    return (s - s.mean()).abs().mean()
+
+
+def agg_func(agg):
+    """Returns what to pass to :code:`agg` or :code:`transform` for the name of an aggregation"""
+    return mad if agg == "mad" and is_pandas2() else agg
+
+
+def agg_func_code(agg):
+    return MAD_CODE if agg == "mad" and is_pandas2() else repr(agg)
+
+
+def run_agg(obj, agg):
+    """Runs an aggregation on a dataframe or on the output of :code:`groupby` or :code:`resample`"""
+    # a column named "mad" also makes hasattr return True
+    if agg == "mad" and (is_pandas2() or not hasattr(obj, "mad")):
+        return mad(obj) if isinstance(obj, pd.Series) else obj.agg(mad)
+    return getattr(obj, agg)()
+
+
+def run_agg_code(agg):
+    """Code for :meth:`dtale.pandas_util.run_agg`, to be added after the object"""
+    if agg_func(agg) is mad:
+        return ".agg({})".format(MAD_CODE)
+    return ".{}()".format(agg)
+
+
 def run_function(obj, calc_name):
     try:
         if hasattr(obj, calc_name):

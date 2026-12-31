@@ -5,6 +5,7 @@ import pandas as pd
 from six import string_types
 
 import dtale.global_state as global_state
+import dtale.pandas_util as pandas_util
 from dtale.column_builders import ReplaceColumnBuilder
 from dtale.utils import classify_type, find_dtype, dict_merge
 
@@ -148,7 +149,9 @@ class ValueReplacement(object):
             value = get_replacement_value(replacement, "value")
             replacement_type = replacement.get("type")
             if replacement_type == "agg":
-                replace = getattr(s, replacement["replace"])()  # min, max, mean, median
+                replace = pandas_util.run_agg(
+                    s, replacement["replace"]
+                )  # min, max, mean, median
                 if pd.isnull(replace):
                     raise Exception(
                         (
@@ -177,9 +180,15 @@ class ValueReplacement(object):
             value = get_replacement_value_as_str(replacement, "value", series)
             replacement_type = replacement.get("type")
             if replacement_type == "agg":
-                replace = "getattr(df['{col}'], '{agg}')()".format(
-                    agg=replacement["replace"], col=self.col
-                )
+                agg = replacement["replace"]
+                if pandas_util.agg_func(agg) is pandas_util.mad:
+                    replace = "df['{col}'].pipe({agg})".format(
+                        agg=pandas_util.MAD_CODE, col=self.col
+                    )
+                else:
+                    replace = "getattr(df['{col}'], '{agg}')()".format(
+                        agg=agg, col=self.col
+                    )
             elif replacement_type == "col":
                 matches = "s.isnull()" if value == "np.nan" else "s == {}".format(value)
                 col_replacements.append(

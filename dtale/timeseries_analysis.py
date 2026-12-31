@@ -6,6 +6,7 @@ from statsmodels.tsa.filters.hp_filter import hpfilter
 from statsmodels.tsa.seasonal import seasonal_decompose
 
 import dtale.global_state as global_state
+import dtale.pandas_util as pandas_util
 from dtale.query import run_query
 from dtale.charts.utils import build_base_chart
 
@@ -13,7 +14,7 @@ from dtale.charts.utils import build_base_chart
 def build_data(data, cfg):
     index, col, agg = (cfg.get(p) for p in ["index", "col", "agg"])
     if agg:
-        return getattr(data.groupby(index)[col], agg)()
+        return pandas_util.run_agg(data.groupby(index)[col], agg)
     if data[index].duplicated().any():
         raise ValueError(
             "It appears there is duplicates in your index, please specify an aggregation!"

@@ -22,6 +22,15 @@ export const aggregationOpts = (t: TFunction): Array<BaseOption<string>> => [
 export const pivotAggs = (t: TFunction): Array<BaseOption<string>> =>
   aggregationOpts(t).filter((option) => option.value !== 'rolling');
 
+// pandas 2 removed "mad", this code works in every version
+const MAD_CODE = 'lambda s: (s - s.mean()).abs().mean()';
+
+/** Code for passing an aggregation to a function like "transform" */
+export const aggParamCode = (agg: string): string => (agg === 'mad' ? MAD_CODE : `'${agg}'`);
+
+/** Code for calling an aggregation on a dataframe or on the output of "groupby" or "resample" */
+export const aggCallCode = (agg: string): string => (agg === 'mad' ? `.agg(${MAD_CODE})` : `.${agg}()`);
+
 export const rollingComps = (t: TFunction): Array<BaseOption<string>> => [
   { value: 'corr', label: t('constants:Correlation') },
   { value: 'count', label: t('constants:Count') },

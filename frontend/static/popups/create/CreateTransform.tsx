@@ -3,7 +3,7 @@ import * as React from 'react';
 import { WithTranslation, withTranslation } from 'react-i18next';
 
 import { BaseOption } from '../../redux/state/AppState';
-import { pivotAggs } from '../analysis/filters/Constants';
+import { aggParamCode, pivotAggs } from '../analysis/filters/Constants';
 
 import { CreateColumnCodeSnippet } from './CodeSnippet';
 import ColumnSelect from './ColumnSelect';
@@ -33,7 +33,7 @@ export const buildCode = (cfg: TransformConfig): CreateColumnCodeSnippet => {
     return undefined;
   }
 
-  return `df.groupby(['${cfg.group?.join("', '")}'])['${cfg.col}'].transform('${cfg.agg}')`;
+  return `df.groupby(['${cfg.group?.join("', '")}'])['${cfg.col}'].transform(${aggParamCode(cfg.agg)})`;
 };
 
 const CreateTransform: React.FC<BaseCreateComponentProps & WithTranslation> = ({

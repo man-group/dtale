@@ -3,7 +3,7 @@ import { WithTranslation, withTranslation } from 'react-i18next';
 
 import { ColumnDef } from '../../dtale/DataViewerState';
 import { BaseOption } from '../../redux/state/AppState';
-import { resampleAggs as buildResampleAggs } from '../analysis/filters/Constants';
+import { aggCallCode, resampleAggs as buildResampleAggs } from '../analysis/filters/Constants';
 import { CreateColumnCodeSnippet } from '../create/CodeSnippet';
 import ColumnSelect from '../create/ColumnSelect';
 import { ResampleConfig, SaveAs } from '../create/CreateColumnState';
@@ -38,7 +38,7 @@ export const buildCode = (cfg: ResampleConfig): CreateColumnCodeSnippet => {
   if (cfg.columns?.length) {
     code += `[['${cfg.columns.join("', '")}']]`;
   }
-  code += `.resample('${cfg.freq}').${cfg.agg}()`;
+  code += `.resample('${cfg.freq}')${aggCallCode(cfg.agg)}`;
   return code;
 };
 

@@ -666,12 +666,12 @@ def compute_aggs(df, groups, aggs, idx_cols, group_col, dropna=True):
                 )
             ]
         else:
-            calc_group = getattr(groups[curr_agg_cols], curr_agg)()
+            calc_group = pandas_util.run_agg(groups[curr_agg_cols], curr_agg)
             all_code += [
-                "{chart_data} = chart_data{groupby}[['{agg_cols}']].{agg}()".format(
+                "{chart_data} = chart_data{groupby}[['{agg_cols}']]{agg}".format(
                     groupby=pandas_util.groupby_code(idx_cols, dropna=dropna),
                     agg_cols="', '".join(curr_agg_cols),
-                    agg=curr_agg,
+                    agg=pandas_util.run_agg_code(curr_agg),
                     chart_data=chart_data_key,
                 )
             ]
