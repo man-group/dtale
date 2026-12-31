@@ -1862,9 +1862,9 @@ Then view your D-Tale instance in your browser using the link that gets printed
 ### Adding Language Support
 
 Currently D-Tale support both english & chinese but other languages will gladly be supported.  To add another language simply open a pull request with the following:
-- cake a copy & translate the values in the following JSON english JSON files and save them to the same locations as each file
+- Copy the English JSON files below, translate the values, and save each new file alongside the original.
  - [Back-End](https://github.com/man-group/dtale/blob/master/dtale/translations/en.json)
- - [Front-End](https://github.com/man-group/dtale/blob/master/static/translations/en.json)
+ - [Front-End](https://github.com/man-group/dtale/blob/master/frontend/static/translations/en.json)
 - please make the name of these files the name of the language you are adding (currently english -> en, chinese -> cn) 
 - be sure to keep the keys in english, that is important
 
