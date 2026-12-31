@@ -5,12 +5,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import dtale.global_state as global_state
+from dtale.app import build_app
 from dtale.charts.utils import build_base_chart
 from dtale.column_analysis import CategoryAnalysis
-from dtale.column_builders import TransformColumnBuilder
+from dtale.column_builders import ExpandingBuilder, TransformColumnBuilder
 from dtale.column_replacements import ValueReplacement
 from dtale.data_reshapers import AggregateBuilder, PivotBuilder, ResampleBuilder
 from dtale.timeseries_analysis import build_data
+from dtale.views import build_dtypes_state
+from tests.dtale import build_data_inst
 
 # deviations of [1, 2, 6]: 2, 1, 3 and of [1, 3]: 1, 1
 DEVIATIONS = {"a": 2.0, "b": 1.0}
@@ -144,3 +148,52 @@ def test_category_analysis(df):
     code = code[: code.index("charts = [")]
     chart = run_code(code, df, "chart")
     assert dict(zip(chart["labels"], chart["data"])) == DEVIATIONS
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "agg,expected",
+    [("mad", [0, 0.5, 2, 2]), ("prod", [1, 2, 12, 12]), ("sum", [1, 3, 9, 9])],
+)
+def test_expanding(agg, expected):
+    df = pd.DataFrame(dict(val=[1.0, 2.0, 6.0, np.nan]))
+    builder = ExpandingBuilder("new", dict(col="val", periods=1, agg=agg))
+    output = builder.build_column(df)
+    assert output.round(6).tolist() == expected
+    code_output = run_code(builder.build_code(), df)["new"]
+    pd.testing.assert_series_equal(code_output, output)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("analysis_type", ["value_counts", "word_value_counts"])
+@pytest.mark.parametrize("agg", ["mad", "sum", "pctsum"])
+def test_value_counts_ordinal(analysis_type, agg):
+    data = pd.DataFrame(dict(key=["a", "a", "a", "b"], val=[1, 2, 6, 3]))
+    build_data_inst({"1": data})
+    global_state.set_dtypes("1", build_dtypes_state(data))
+    global_state.set_settings("1", {})
+    with build_app(url="http://localhost:40000").test_client() as c:
+        response = c.get(
+            "/dtale/column-analysis/1",
+            query_string=dict(
+                col="key",
+                type=analysis_type,
+                top=5,
+                ordinalCol="val",
+                ordinalAgg=agg,
+            ),
+        ).get_json()
+    assert "error" not in response, response.get("error")
+    exec(response["code"], dict(df=data.copy(), pd=pd, np=np))
+    if agg == "mad":
+        ordinal = dict(zip(response["labels"], response["ordinal"]))
+        assert ordinal == dict(a=2, b=0)
+
+
+@pytest.mark.unit
+def test_exported_code_with_a_column_named_mad(df):
+    # older versions of pandas treat "mad" as the column rather than the method
+    df = df[["group", "val"]].rename(columns=dict(val="mad"))
+    builder = AggregateBuilder(dict(index=["group"], agg=dict(type="func", func="mad")))
+    output = builder.reshape(df)
+    pd.testing.assert_frame_equal(run_code(builder.build_code(), df), output)

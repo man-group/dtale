@@ -44,12 +44,12 @@ def handle_top(df, top):
     return df, len(df), []
 
 
-def pctsum_updates(df, group, ret_col):
+def pctsum_updates(df, group, ret_col, data_name="df"):
     grp_sums = df.groupby(group)[[ret_col]].sum()
     code = (
-        "ordinal_data = df.groupby('{col}')[['{ret_col}']].sum()\n"
+        "ordinal_data = {data}.groupby('{col}')[['{ret_col}']].sum()\n"
         "ordinal_data = ordinal_data / ordinal_data.sum()"
-    ).format(col=group, ret_col=ret_col)
+    ).format(data=data_name, col=group, ret_col=ret_col)
     return grp_sums / grp_sums.sum(), [code]
 
 
@@ -421,13 +421,15 @@ class ValueCountAnalysis(object):
         if self.ordinal_agg == "pctsum":
             return pctsum_updates(parent.data, parent.selected_col, self.ordinal_col)
 
-        ordinal_data = getattr(
+        ordinal_data = pandas_util.run_agg(
             parent.data.groupby(parent.selected_col)[[self.ordinal_col]],
             self.ordinal_agg,
-        )()
+        )
         ordinal_code = [
-            "ordinal_data = df.groupby('{col}')[['{ordinal}']].{agg}()".format(
-                col=parent.selected_col, ordinal=self.ordinal_col, agg=self.ordinal_agg
+            "ordinal_data = df.groupby('{col}')[['{ordinal}']]{agg}".format(
+                col=parent.selected_col,
+                ordinal=self.ordinal_col,
+                agg=pandas_util.run_agg_code(self.ordinal_agg),
             )
         ]
         return ordinal_data, ordinal_code
@@ -549,18 +551,19 @@ class WordValueCountAnalysis(ValueCountAnalysis):
         ]
         if self.ordinal_agg == "pctsum":
             ordinal_data, ordinal_code = pctsum_updates(
-                expanded_words, "label", self.ordinal_col
+                expanded_words, "label", self.ordinal_col, data_name="ordinal_data"
             )
             return ordinal_data, expanded_word_code + ordinal_code
 
         ordinal_code = expanded_word_code + [
-            "ordinal_data = ordinal_data.groupby('label')[['{ordinal}']].{agg}()".format(
-                ordinal=self.ordinal_col, agg=self.ordinal_agg
+            "ordinal_data = ordinal_data.groupby('label')[['{ordinal}']]{agg}".format(
+                ordinal=self.ordinal_col,
+                agg=pandas_util.run_agg_code(self.ordinal_agg),
             )
         ]
-        ordinal_data = getattr(
+        ordinal_data = pandas_util.run_agg(
             expanded_words.groupby("label")[[self.ordinal_col]], self.ordinal_agg
-        )()
+        )
         return ordinal_data, ordinal_code
 
     def setup_chart_layout(self, parent):
