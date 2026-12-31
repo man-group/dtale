@@ -1,6 +1,10 @@
 import pandas as pd
 import pytest
 
+import dtale.global_state as global_state
+from dtale.charts.utils import build_group_inputs_filter, retrieve_chart_data
+from dtale.dash_application import drilldown_modal
+from dtale.query import run_query
 from tests.dtale import build_data_inst
 from tests.dtale.dash.test_dash import build_dash_request, print_traceback, ts_builder
 from tests.dtale.test_views import app
@@ -423,3 +427,86 @@ def test_load_drilldown_content(custom_data):
         params["inputs"][-2]["value"] = "bar"
         response = c.post("/dtale/charts/_dash-update-component", json=params)
         assert _chart_title(response) == "Col0 by lat_lon"
+
+
+FREQS = ["H", "D", "W", "M", "Q", "Y", "WD", "H2"]
+
+
+class CallbackRecorder(object):
+    """Stands in for the dash app to get hold of the callbacks."""
+
+    def __init__(self):
+        self.callbacks = {}
+        self.server = type("Server", (), {"config": {}})()
+
+    def callback(self, *args, **kwargs):
+        def _record(func):
+            self.callbacks.setdefault(func.__name__, func)
+            return func
+
+        return _record
+
+
+def source_data():
+    dates = [
+        "2020-01-05 10:00",
+        "2020-01-05 10:30",
+        "2020-01-20 11:00",
+        "2020-02-03 10:00",
+        "2021-03-01 12:00",
+    ]
+    return pd.DataFrame(dict(date=pd.to_datetime(dates), val=[1.0, 2, 3, 4, 5]))
+
+
+def startup():
+    from dtale.views import startup
+
+    global_state.clear_store()
+    return startup(data=source_data(), ignore_duplicate=True)._data_id
+
+
+def chart_points(col):
+    """The values of a chart's x-axis, as they come back when clicked, & the rows of each."""
+    data, _ = retrieve_chart_data(source_data(), col, "val")
+    for value, rows in data.groupby(col)["val"]:
+        if not col.endswith(("WD", "H2")):
+            value = pd.Timestamp(value).strftime("%Y-%m-%d %H:%M:%S")
+        yield value, sorted(rows)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("freq", FREQS)
+def test_drilldown_filter(freq):
+    col = "date||{}".format(freq)
+    data_id = startup()
+    data = global_state.get_data(data_id)
+    for value, rows in chart_points(col):
+        query, _ = build_group_inputs_filter(data, [{col: value}])
+        assert sorted(run_query(data, query)["val"]) == rows
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("drilldown_type", ["histogram", "bar"])
+@pytest.mark.parametrize("freq", FREQS)
+def test_drilldown_callbacks(freq, drilldown_type):
+    col = "date||{}".format(freq)
+    dash_app = CallbackRecorder()
+    drilldown_modal.init_callbacks(dash_app)
+    data_id = startup()
+    value, rows = next(chart_points(col))
+    inputs = dict(data_id=data_id, chart_type="bar", x=col, y=["val"], agg="sum")
+    click_data = dict(points=[dict(x=value, y=sum(rows))])
+
+    with app.test_request_context():
+        _, header = dash_app.callbacks["update_click_data"](
+            click_data, inputs, {}, {}, {}, None, True
+        )
+        assert col in header
+        chart, _ = dash_app.callbacks["load_drilldown_content"](
+            None, drilldown_type, "date", inputs, {}, {}, {}, click_data, True
+        )
+
+    assert chart is not None
+    if drilldown_type == "histogram":
+        title = chart.figure["layout"]["title"]["text"]
+        assert "({} data points)".format(len(rows)) in title

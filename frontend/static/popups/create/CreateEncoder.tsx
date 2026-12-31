@@ -57,7 +57,9 @@ export const buildCode = (cfg: EncoderConfig): CreateColumnCodeSnippet => {
   } else if (cfg.algo === EncoderAlgoType.FEATURE_HASHER) {
     return [
       'from sklearn.feature_extraction import FeatureHasher',
-      `FeatureHasher(n_features=${cfg.n}, input_type='string').transform(data['${cfg.col}'].astype('str'))`,
+      `hasher = FeatureHasher(n_features=${cfg.n}, input_type='string')`,
+      `features = hasher.transform(df[['${cfg.col}']].fillna('nan').astype('str').values)`,
+      'pd.DataFrame(features.toarray(), index=df.index)',
     ];
   }
   return undefined;

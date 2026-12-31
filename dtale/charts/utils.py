@@ -203,7 +203,7 @@ def convert_date_val_to_date(group_val):
     return pd.Timestamp(group_val)
 
 
-def group_filter_handler(col_def, group_val, group_classifier):
+def group_filter_handler(col_def, group_val, group_classifier, raw_data=False):
     """
     Builds the filter for one group of a chart.
 
@@ -212,6 +212,8 @@ def group_filter_handler(col_def, group_val, group_classifier):
     :param group_val: value of the group. For most date frequencies this is the last moment of the period
     :param group_classifier: classifier of the group column, see :meth:`dtale.utils.classify_type`
     :type group_classifier: str
+    :param raw_data: filter the original data, which only has "date" rather than "date||M", as for a drill-down
+    :type raw_data: bool, optional
     :return: filter for the output of :meth:`dtale.charts.utils.retrieve_chart_data` and the label of the group
     :rtype: tuple of str
     """
@@ -219,7 +221,7 @@ def group_filter_handler(col_def, group_val, group_classifier):
     if len(col_def_segs) > 1:
         col, freq = col_def_segs
         # the chart data holds "date||M" rather than "date"
-        col_key = build_col_key(col_def)
+        col_key = build_col_key(col if raw_data else col_def)
         if group_val == "NaN":
             return "{col} != {col}".format(col=col_key), "{}: NaN".format(col)
         if freq in ["WD", "H2"]:
@@ -227,12 +229,14 @@ def group_filter_handler(col_def, group_val, group_classifier):
             group_val = int(float(group_val))
         if freq == "WD":
             return (
-                "{} == {}".format(col_key, group_val),
+                "{}{} == {}".format(
+                    col_key, ".dt.dayofweek" if raw_data else "", group_val
+                ),
                 "{}.dt.dayofweek: {}".format(col, group_val),
             )
         elif freq == "H2":
             return (
-                "{} == {}".format(col_key, group_val),
+                "{}{} == {}".format(col_key, ".dt.hour" if raw_data else "", group_val),
                 "{}.dt.hour: {}".format(col, group_val),
             )
 
@@ -256,10 +260,12 @@ def group_filter_handler(col_def, group_val, group_classifier):
                 label = "{col}.dt.year: {year}, {col}.dt.week: {week}".format(
                     col=col, year=year, week=week
                 )
+            # chart data holds the last day of the week for every row, the original data has each day
+            start = ts_val - pd.Timedelta(days=6 if raw_data and freq == "W" else 0)
             return (
                 "{col} >= '{start}' and {col} < '{end}'".format(
                     col=col_key,
-                    start=day,
+                    start=start.strftime("%Y%m%d"),
                     end=(ts_val + pd.Timedelta(days=1)).strftime("%Y%m%d"),
                 ),
                 label,
@@ -326,9 +332,12 @@ def build_group_inputs_filter(df, group_inputs):
 
     def _group_filter(group_val):
         for gc, gv in group_val.items():
-            # maps only have "date" here, not "date||M"
-            col = gc if gc in dtypes else gc.split(CHART_JOINER_CHAR)[0]
-            yield group_filter_handler(gc, gv, classify_type(dtypes[col]))
+            # maps & drill-downs only have "date" here, not "date||M"
+            raw_data = gc not in dtypes
+            col = gc.split(CHART_JOINER_CHAR)[0] if raw_data else gc
+            yield group_filter_handler(
+                gc, gv, classify_type(dtypes[col]), raw_data=raw_data
+            )
 
     def _full_filter():
         for group_val in group_inputs:

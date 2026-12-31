@@ -30,6 +30,7 @@ from dtale.utils import (
 )
 from dtale.query import build_query, handle_predefined, run_query
 from dtale.charts.utils import (
+    CHART_JOINER_CHAR,
     MAX_GROUPS,
     ZAXIS_CHARTS,
     build_group_inputs_filter,
@@ -89,6 +90,10 @@ def build_drilldown_title(data_id, all_inputs, click_point, props, val_prop):
     data = global_state.get_data(data_id)
 
     def _build_val(col, val):
+        # a date column with a frequency, like "date||M", is "date" in the data
+        col, _, freq = col.partition(CHART_JOINER_CHAR)
+        if freq in ["WD", "H2"]:
+            return val  # weekdays & hours are numbers
         if classify_type(find_dtype(data[col])) == "D":
             return json_date(convert_date_val_to_date(val))
         return val

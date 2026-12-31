@@ -71,7 +71,7 @@ describe('CreateColumn buildCode tests', () => {
       operation: DatetimeOperation.CONVERSION,
       conversion: DatetimeConversionType.MONTH_END,
     });
-    expect(code).toBe("df['col1'].dt.to_period('M').dt.to_timestamp(how='end')");
+    expect(code).toBe("df['col1'].dt.to_period('M').dt.to_timestamp(how='end').dt.normalize()");
     code = buildDatetimeCode({
       col: 'col1',
       operation: DatetimeOperation.PROPERTY,
@@ -110,14 +110,20 @@ describe('CreateColumn buildCode tests', () => {
       bins: '3',
       labels: '',
     });
-    expect(code).toBe("pd.cut(df['col1'], bins=3)");
+    expect(code).toStrictEqual([
+      "bins = pd.cut(df['col1'], bins=3)",
+      'pd.Series(bins.cat.codes.map({i: str(c) for i, c in enumerate(bins.cat.categories)}), index=df.index)',
+    ]);
     code = buildBinsCode({
       col: { value: 'col1' },
       operation: BinsOperation.QCUT,
       bins: '3',
       labels: '',
     });
-    expect(code).toBe("pd.qcut(df['col1'], q=3)");
+    expect(code).toStrictEqual([
+      "bins = pd.qcut(df['col1'], q=3)",
+      'pd.Series(bins.cat.codes.map({i: str(c) for i, c in enumerate(bins.cat.categories)}), index=df.index)',
+    ]);
     code = buildBinsCode({
       col: { value: 'col1' },
       operation: BinsOperation.CUT,
@@ -131,7 +137,10 @@ describe('CreateColumn buildCode tests', () => {
       bins: '3',
       labels: 'foo,bar,baz',
     });
-    expect(code).toBe("pd.cut(df['col1'], bins=3, labels=['foo', 'bar', 'baz'])");
+    expect(code).toStrictEqual([
+      "bins = pd.cut(df['col1'], bins=3)",
+      "pd.Series(bins.cat.codes.map({0: 'foo', 1: 'bar', 2: 'baz'}), index=df.index)",
+    ]);
   });
 
   it('TypeConversion buildCode test', () => {

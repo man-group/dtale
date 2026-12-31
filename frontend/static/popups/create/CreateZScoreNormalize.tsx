@@ -25,7 +25,7 @@ export const buildCode = (cfg: ZScoreNormalizeConfig): CreateColumnCodeSnippet =
     return undefined;
   }
 
-  return `(df['${cfg.col}'] - data['${cfg.col}'].mean()) / data['${cfg.col}'].std(ddof=0)`;
+  return `(df['${cfg.col}'] - df['${cfg.col}'].mean()) / df['${cfg.col}'].std(ddof=0)`;
 };
 
 const CreateZScoreNormalize: React.FC<BaseCreateComponentProps & WithTranslation> = ({

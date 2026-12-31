@@ -3,6 +3,7 @@ import * as React from 'react';
 import { withTranslation, WithTranslation } from 'react-i18next';
 
 import { BaseOption } from '../../redux/state/AppState';
+import { pyStr } from '../pyUtils';
 
 import { CreateColumnCodeSnippet } from './CodeSnippet';
 import ColumnSelect from './ColumnSelect';
@@ -32,14 +33,11 @@ export const buildCode = (cfg: ReplaceConfig): CreateColumnCodeSnippet => {
   if (!cfg.col || !cfg.search || !cfg.replacement) {
     return undefined;
   }
-  let code = `df['${cfg.col}'].str.replace('${cfg.search}', '${cfg.replacement}'`;
-  if (cfg.caseSensitive) {
-    code += `, case=True`;
-  }
-  if (cfg.regex) {
-    code += `, regex=True`;
-  }
-  return code + ')';
+  const flag = (value?: boolean): string => (value ? 'True' : 'False');
+  return (
+    `df[${pyStr(cfg.col)}].str.replace(${pyStr(cfg.search)}, ${pyStr(cfg.replacement)}` +
+    `, case=${flag(cfg.caseSensitive)}, regex=${flag(cfg.regex)})`
+  );
 };
 
 /** Component properties for CreateReplace */

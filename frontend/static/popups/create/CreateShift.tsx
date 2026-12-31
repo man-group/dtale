@@ -4,6 +4,7 @@ import { WithTranslation, withTranslation } from 'react-i18next';
 
 import { getDtype, isStringCol } from '../../dtale/gridUtils';
 import { BaseOption } from '../../redux/state/AppState';
+import { pyStr } from '../pyUtils';
 
 import { CreateColumnCodeSnippet } from './CodeSnippet';
 import ColumnSelect from './ColumnSelect';
@@ -17,14 +18,34 @@ export const validateShiftCfg = (t: TFunction, cfg: ShiftConfig): string | undef
   return undefined;
 };
 
+/** The fill value as the backend converts it, it is always text if it comes from the popup */
+const fillValueCode = ({ fillValue, dtype }: ShiftConfig): string | undefined => {
+  if (fillValue === undefined) {
+    return undefined;
+  }
+  if (isStringCol(dtype)) {
+    return pyStr(fillValue);
+  }
+  const value = `${fillValue}`.trim();
+  const lower = value.toLowerCase();
+  if (['', 'nan', 'none'].includes(lower)) {
+    return undefined;
+  }
+  if (dtype?.startsWith('bool')) {
+    return { true: 'True', '1': 'True', false: 'False', '0': 'False' }[lower];
+  }
+  if (dtype?.startsWith('datetime')) {
+    return `pd.Timestamp(${pyStr(value)})`;
+  }
+  return Number.isNaN(Number(value)) ? pyStr(value) : value;
+};
+
 export const buildCode = (cfg: ShiftConfig): CreateColumnCodeSnippet => {
   if (!cfg.col) {
     return undefined;
   }
-  let kwargs = '';
-  if (cfg.fillValue !== undefined) {
-    kwargs = isStringCol(cfg.dtype) ? `, fill_value='${cfg.fillValue}'` : `, fill_value=${cfg.fillValue}`;
-  }
+  const fill = fillValueCode(cfg);
+  const kwargs = fill === undefined ? '' : `, fill_value=${fill}`;
   return `df['${cfg.col}'].shift(${cfg.periods || 1}${kwargs})`;
 };
 
