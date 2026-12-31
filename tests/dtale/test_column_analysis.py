@@ -404,6 +404,62 @@ def test_get_column_analysis_frequency(unittest):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "values,cleaner,expected",
+    [
+        ([True, True, False], None, {"True": 2, "False": 1}),
+        ([1.123456, 1.123456, 2.5], None, {1.12: 2, 2.5: 1}),
+        ([1.5, 1.5, None], None, {"1.5": 2, "Missing": 1}),
+        (
+            pd.to_datetime(["2020-01-01", "2020-01-01", None]),
+            None,
+            {"2020-01-01": 2, "Missing": 1},
+        ),
+        (["a1", "a2", None], "drop_numbers", {"a": 2, "Missing": 1}),
+        (["a", "a", None], None, {"a": 2, "Missing": 1}),
+        (pd.Categorical(["a", "a", None]), None, {"a": 2, "Missing": 1}),
+        (pd.Categorical(["a", "Missing", None]), None, {"a": 1, "Missing": 2}),
+    ],
+    ids=[
+        "bool",
+        "float",
+        "float_missing",
+        "date",
+        "cleaner",
+        "string",
+        "category",
+        "category_named_missing",
+    ],
+)
+def test_frequency_with_splits_keeps_every_row(values, cleaner, expected):
+    import dtale.views as views
+
+    df = pd.DataFrame(dict(a=values, b=["x", "y", "x"]))
+    with app.test_client() as c:
+        build_data_inst({c.port: df})
+        build_dtypes({c.port: views.build_dtypes_state(df)})
+        build_settings({c.port: {}})
+        for splits in [None, "b"]:
+            params = dict(col="a", type="frequency", cleaner=cleaner, splits=splits)
+            response = c.get(
+                "/dtale/column-analysis/{}".format(c.port),
+                query_string={k: v for k, v in params.items() if v},
+            ).get_json()
+            assert "error" not in response
+            totals = dict.fromkeys(response["data"]["a"], 0)
+            for value, frequency in zip(
+                response["data"]["a"], response["data"]["Frequency"]
+            ):
+                totals[value] += frequency
+            assert totals == expected
+
+            # the exported code counts every row too
+            scope = dict(df=df.copy())
+            exec(response["code"], scope)
+            assert scope["result"]["Frequency"].sum() == len(df)
+
+
+@pytest.mark.unit
 def test_histogram_with_narrow_bins():
     import dtale.views as views
 
