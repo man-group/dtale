@@ -20,6 +20,7 @@ from dtale.dash_application.charts import (
 )
 from dtale.dash_application.components import Wordcloud
 from dtale.dash_application.layout.layout import REDS, update_label_for_freq_and_agg
+from dtale.pandas_util import check_pandas_version
 from dtale.utils import dict_merge, make_list, parse_version
 from tests import ExitStack
 from tests.dtale import build_data_inst
@@ -3379,7 +3380,10 @@ def test_map_aggregations(map_data, map_inputs, agg, group, expected):
         if group:
             inputs.update(map_group=["cat"], group_val=[dict(cat=group)])
         chart, code = map_builder("1", **dict(inputs, **kwargs))
-        return chart.children[1].figure, "\n".join(code)
+        code = "\n".join(code)
+        if not check_pandas_version("0.25.0"):
+            code = code.replace("`", "")  # not supported by DataFrame.query
+        return chart.children[1].figure, code
 
     with app.app_context():
         build_data_inst({"1": map_data})
