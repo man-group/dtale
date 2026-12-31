@@ -1212,6 +1212,13 @@ def get_cleaner_configs():
     ]
 
 
+def apply_to_text(s, func):
+    """
+    Applies a function to the values of a column & leaves its missing values as they are.
+    """
+    return apply(s, lambda x: x if pd.isnull(x) else func(x))
+
+
 def clean(s, cleaner, cfg):
     replace_kwargs = {}
     if pandas_util.is_pandas2():
@@ -1221,17 +1228,17 @@ def clean(s, cleaner, cfg):
         return s.str.replace(r"[ ]+", " ", **replace_kwargs)
     elif cleaner == "drop_punctuation":
         if six.PY3:
-            return apply(
+            return apply_to_text(
                 s, lambda x: x.translate(str.maketrans("", "", string.punctuation))
             )
-        return apply(s, lambda x: x.translate(None, string.punctuation))
+        return apply_to_text(s, lambda x: x.translate(None, string.punctuation))
     elif cleaner == "stopwords":
         stopwords = cfg.get("stopwords") or []
 
         def clean_stopwords(x):
             return " ".join([w for w in x.split(" ") if w not in stopwords])
 
-        return apply(s, clean_stopwords)
+        return apply_to_text(s, clean_stopwords)
     elif cleaner == "nltk_stopwords":
         language = cfg.get("language") or "english"
         try:
@@ -1251,7 +1258,7 @@ def clean(s, cleaner, cfg):
                     ]
                 )
 
-            return apply(s.fillna(""), clean_nltk_stopwords)
+            return apply_to_text(s, clean_nltk_stopwords)
         except ImportError:
             raise Exception(
                 "You must install the 'nltk' package in order to use this cleaner!"
@@ -1259,12 +1266,12 @@ def clean(s, cleaner, cfg):
     elif cleaner == "drop_numbers":
         return s.str.replace(r"[\d]+", "", **replace_kwargs)
     elif cleaner == "keep_alpha":
-        return apply(s, lambda x: "".join(c for c in x if c.isalpha()))
+        return apply_to_text(s, lambda x: "".join(c for c in x if c.isalpha()))
     elif cleaner == "normalize_accents":
         normalizer = "NFKD"
         if not six.PY3:
             normalizer = normalizer.decode("utf-8")
-        return apply(
+        return apply_to_text(
             s,
             lambda x: unicodedata.normalize(
                 normalizer,
@@ -1288,7 +1295,7 @@ def clean(s, cleaner, cfg):
 
             return " ".join(list(_load()))
 
-        return apply(s, drop_repeats)
+        return apply_to_text(s, drop_repeats)
     elif cleaner == "add_word_number_space":
         return s.str.replace(r"(\d+(\.\d+)?)", r" \1 ", **replace_kwargs)
     elif cleaner == "drop_repeated_chars":
@@ -1303,7 +1310,7 @@ def clean(s, cleaner, cfg):
 
             return "".join(list(_load()))
 
-        return apply(s, drop_repeats)
+        return apply_to_text(s, drop_repeats)
     elif cleaner == "update_case":
         case = cfg.get("caseType")
         return getattr(s.str, case)()
@@ -1329,11 +1336,11 @@ def clean_code(cleaner, cfg):
         if six.PY3:
             return [
                 "import string\n",
-                "s = s.apply(lambda x: x.translate(str.maketrans('', '', string.punctuation)))",
+                "s = s.map(lambda x: x.translate(str.maketrans('', '', string.punctuation)), na_action='ignore')",
             ]
         return [
             "import string\n",
-            "s = s.apply(lambda x: x.translate(None, string.punctuation))",
+            "s = s.map(lambda x: x.translate(None, string.punctuation), na_action='ignore')",
         ]
     elif cleaner == "stopwords":
         stopwords = cfg.get("stopwords") or []
@@ -1342,7 +1349,7 @@ def clean_code(cleaner, cfg):
             "\treturn ' '.join([w for w in x.split(' ') if w not in {!r}])".format(
                 list(stopwords)
             ),
-            "s = s.apply(clean_stopwords)",
+            "s = s.map(clean_stopwords, na_action='ignore')",
         ]
     elif cleaner == "nltk_stopwords":
         return [
@@ -1356,17 +1363,20 @@ def clean_code(cleaner, cfg):
             "\treturn ' '.join(",
             "\t\t[w for w in nltk.tokenize.word_tokenize(x) if w not in nltk_stopwords_set]",
             "\t)",
-            "s = s.fillna('').apply(clean_nltk_stopwords)",
+            "s = s.map(clean_nltk_stopwords, na_action='ignore')",
         ]
     elif cleaner == "drop_numbers":
         return ["""s = s.str.replace(r'[\\d]+', ''{})""".format(replace_kwargs)]
     elif cleaner == "keep_alpha":
-        return ["s = s.apply(lambda x: ''.join(c for c in x if c.isalpha()))"]
+        return [
+            "s = s.map(lambda x: ''.join(c for c in x if c.isalpha()), na_action='ignore')"
+        ]
     elif cleaner == "normalize_accents":
         return [
             "import unicodedata\n",
-            "s = s.apply(",
-            "\tlambda x: unicodedata.normalize('NFKD', u'{}'.format(x)).encode('ASCII', 'ignore').decode('utf-8')",
+            "s = s.map(",
+            "\tlambda x: unicodedata.normalize('NFKD', u'{}'.format(x)).encode('ASCII', 'ignore').decode('utf-8'),",
+            "\tna_action='ignore'",
             ")",
         ]
     elif cleaner == "drop_all_space":
@@ -1382,7 +1392,7 @@ def clean_code(cleaner, cfg):
             "\t\t\telif val_segs[i - 1] != v2:",
             "\t\t\t\tyield v2",
             "\treturn ' '.join(list(_load()))",
-            "s = s.apply(drop_repeated_words)",
+            "s = s.map(drop_repeated_words, na_action='ignore')",
         ]
     elif cleaner == "add_word_number_space":
         return [
@@ -1398,7 +1408,7 @@ def clean_code(cleaner, cfg):
             "\t\t\telif val[i - 1] != v2:",
             "\t\t\t\tyield v2",
             "\treturn ''.join(list(_load()))",
-            "s = s.apply(drop_repeated_chars)",
+            "s = s.map(drop_repeated_chars, na_action='ignore')",
         ]
     elif cleaner == "update_case":
         case = cfg.get("caseType")

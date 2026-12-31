@@ -18,7 +18,7 @@ describe('buildCleaningCode', () => {
     expect(buildCode(CleanerType.DROP_PUNCTUATION)).toEqual([
       "s = df['foo']",
       'import string\n',
-      "s = s.apply(lambda x: x.translate(str.maketrans('', '', string.punctuation)))",
+      "s = s.map(lambda x: x.translate(str.maketrans('', '', string.punctuation)), na_action='ignore')",
     ]);
   });
 
@@ -37,7 +37,7 @@ describe('buildCleaningCode', () => {
   ])('builds the code for nltk stop words with language %s', (language, expected) => {
     const code = buildCleaningCode({ col: 'foo', cleaners: [CleanerType.NLTK_STOPWORDS], language });
     expect(code).toContain(`nltk_stopwords_set = set(nltk.corpus.stopwords.words('${expected}'))\n`);
-    expect(code).toContain("s = s.fillna('').apply(clean_nltk_stopwords)");
+    expect(code).toContain("s = s.map(clean_nltk_stopwords, na_action='ignore')");
   });
 
   it('only updates values which consist of spaces', () => {

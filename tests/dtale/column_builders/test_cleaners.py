@@ -2,6 +2,7 @@
 import sys
 
 import mock
+import numpy as np
 import pandas as pd
 import pytest
 import six
@@ -282,7 +283,8 @@ def test_replace_hyphen_exported_code():
     + [[cleaner["value"] for cleaner in get_cleaner_configs()]],
     ids=lambda cleaners: cleaners[0] if len(cleaners) == 1 else "all",
 )
-def test_exported_code(cleaners, monkeypatch):
+@pytest.mark.parametrize("missing", [[], [None], [np.nan]], ids=str)
+def test_exported_code(cleaners, missing, monkeypatch):
     # nltk and its data aren't needed to check that the exported code does the same as the cleaner
     nltk = mock.MagicMock()
     nltk.corpus.stopwords.words.return_value = ["do"]
@@ -292,11 +294,16 @@ def test_exported_code(cleaners, monkeypatch):
     vals = ["Aa  do do, it's b-c 12.5 x_y", "  ", "BBerlin!"]
     if six.PY3:
         vals.append("café — 東京")
-    df = pd.DataFrame(dict(foo=vals))
+    df = pd.DataFrame(dict(foo=vals + missing))
     build_data_inst({"1": df})
     cfg = dict(col="foo", cleaners=cleaners, stopwords=["do", "it's"], caseType="upper")
     builder = ColumnBuilder("1", "cleaning", "Col", cfg)
 
     scope = dict(df=df.copy(), pd=pd)
     exec("\n".join(builder.build_code()), scope)
-    assert list(scope["df"]["Col"]) == list(builder.build_column())
+    output = builder.build_column()
+    pd.testing.assert_series_equal(scope["df"]["Col"], output, check_names=False)
+    # missing values stay missing & don't change the other values
+    assert list(output.isnull()) == [False] * len(vals) + [True] * len(missing)
+    build_data_inst({"1": df.head(len(vals))})
+    assert list(output)[: len(vals)] == list(builder.build_column())
