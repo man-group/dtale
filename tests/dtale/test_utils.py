@@ -232,10 +232,12 @@ def test_normalize_freq():
             ("T", "min"),
             ("2M", "2ME"),
             ("Q-JAN", "QE-JAN"),
+            ("1H30T", "1h30min"),
+            ("2H15T30S", "2h15min30s"),
         ]:
             assert utils.normalize_freq(old) == new
         # aliases that were not renamed, and the new names themselves, are left alone
-        for same in ["B", "D", "W", "W-MON", "MS", "QS", "YS", "ME", "h", "ms"]:
+        for same in ["B", "D", "W", "W-MON", "MS", "QS", "YS", "ME", "h", "ms", "1h30min"]:
             assert utils.normalize_freq(same) == same
         assert utils.normalize_freq(None) is None
         assert utils.normalize_freq("") == ""
