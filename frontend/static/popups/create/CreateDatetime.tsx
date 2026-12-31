@@ -56,7 +56,7 @@ export const buildCode = (cfg: DatetimeConfig): CreateColumnCodeSnippet => {
       return undefined;
     }
     const [freq, how] = conversion.split('_');
-    code = `df['${col}'].dt.to_period(${FREQ_MAPPING[freq]}).dt.to_timestamp(how='${how}')`;
+    code = `df['${col}'].dt.to_period(${FREQ_MAPPING[freq]}).dt.to_timestamp(how='${how}').dt.normalize()`;
   }
   return code;
 };

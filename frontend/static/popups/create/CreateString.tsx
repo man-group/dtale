@@ -3,6 +3,7 @@ import * as React from 'react';
 import { WithTranslation, withTranslation } from 'react-i18next';
 
 import { BaseOption } from '../../redux/state/AppState';
+import { pyStr, pyStrs } from '../pyUtils';
 
 import { CreateColumnCodeSnippet } from './CodeSnippet';
 import ColumnSelect from './ColumnSelect';
@@ -21,7 +22,7 @@ export const buildCode = (cfg: StringConfig): CreateColumnCodeSnippet => {
     return undefined;
   }
 
-  return `df['${cfg.cols?.join("', '")}'].astype('str').agg('${cfg.joinChar}'.join, axis=1)`;
+  return `df[[${pyStrs(cfg.cols!)}]].astype('str').fillna('nan').agg(${pyStr(cfg.joinChar)}.join, axis=1)`;
 };
 
 const CreateString: React.FC<BaseCreateComponentProps & WithTranslation> = ({
