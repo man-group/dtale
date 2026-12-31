@@ -25,7 +25,7 @@ export const buildCode = (cfg: BaseTimeseriesConfig): string => {
   if (agg) {
     return `s = df.groupby('${index}')['${col}'].${agg}()`;
   }
-  return `s = df.set_index('${index}')['${col}']`;
+  return `s = df.set_index('${index}')['${col}'].sort_index()`;
 };
 
 /** Component properties of BaseInputs */
