@@ -35,7 +35,10 @@ export const buildCode = (cfg: ExponentialSmoothingConfig): CreateColumnCodeSnip
     `s = df['${cfg.col}'].values`,
     'result = [s[0]]',
     'for n in range(1, len(s)):',
-    `\tresult.append(${cfg.alpha} * s[n] + (1 - ${cfg.alpha}) * result[n - 1])`,
+    '\tif pd.isnull(s[n]) or pd.isnull(result[n - 1]):',
+    '\t\tresult.append(result[n - 1] if pd.isnull(s[n]) else s[n])',
+    '\telse:',
+    `\t\tresult.append(${cfg.alpha} * s[n] + (1 - ${cfg.alpha}) * result[n - 1])`,
     'pd.Series(result, index=df.index)',
   ];
 };
