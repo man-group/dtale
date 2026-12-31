@@ -2328,7 +2328,13 @@ def describe(data_id):
         if p in dtype:
             return_data["describe"][p] = dtype[p]
 
-    if classification != "F" and not global_state.store.get(data_id).is_large:
+    # columns without any values have no unique values or string metrics
+    has_values = bool(data[column].notnull().any())
+    if (
+        classification != "F"
+        and has_values
+        and not global_state.store.get(data_id).is_large
+    ):
         uniq_vals = data[column].value_counts().sort_values(ascending=False)
         uniq_vals.index.name = "value"
         uniq_vals.name = "count"
@@ -2403,7 +2409,7 @@ def describe(data_id):
         return_data["sequential_diffs"] = sd_metrics
         code.append(sd_code)
 
-    if classification == "S":
+    if classification == "S" and has_values:
         str_col = data[column]
         sm_metrics, sm_code = build_string_metrics(
             str_col[~str_col.isnull()].astype("str").str, column
