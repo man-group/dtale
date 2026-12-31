@@ -5,6 +5,7 @@ import { WithTranslation, withTranslation } from 'react-i18next';
 import ButtonToggle from '../../ButtonToggle';
 import { useDebounce } from '../../customHooks';
 import { BaseOption } from '../../redux/state/AppState';
+import { pyStr } from '../pyUtils';
 
 import { BinsTester } from './BinsTester';
 import { CreateColumnCodeSnippet } from './CodeSnippet';
@@ -38,19 +39,21 @@ export const buildCode = (state: CreateBinsState): CreateColumnCodeSnippet => {
   if (!col) {
     return undefined;
   }
-  let code = `pd.${state.operation}(df['${col}'], `;
   if (!state.bins || !parseInt(state.bins, 10)) {
     return undefined;
   }
-  code += `${state.operation === BinsOperation.CUT ? 'bins' : 'q'}=${state.bins}`;
-  if (state.labels) {
-    if (state.labels.split(',').length !== parseInt(state.bins, 10)) {
-      return undefined;
-    }
-    code += `, labels=['${state.labels.split(',').join("', '")}']`;
+  const labels = state.labels ? state.labels.split(',') : [];
+  if (labels.length && labels.length !== parseInt(state.bins, 10)) {
+    return undefined;
   }
-  code += ')';
-  return code;
+  const param = state.operation === BinsOperation.CUT ? 'bins' : 'q';
+  const categories = labels.length
+    ? `{${labels.map((label, i) => `${i}: ${pyStr(label)}`).join(', ')}}`
+    : '{i: str(c) for i, c in enumerate(bins.cat.categories)}';
+  return [
+    `bins = pd.${state.operation}(df[${pyStr(col)}], ${param}=${state.bins})`,
+    `pd.Series(bins.cat.codes.map(${categories}), index=df.index)`,
+  ];
 };
 
 const buildCfg = (state: CreateBinsState): BinsConfig => ({

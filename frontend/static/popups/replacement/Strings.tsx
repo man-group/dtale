@@ -5,6 +5,7 @@ import { withTranslation, WithTranslation } from 'react-i18next';
 import { CreateColumnCodeSnippet } from '../create/CodeSnippet';
 import { LabeledCheckbox } from '../create/LabeledCheckbox';
 import { LabeledInput } from '../create/LabeledInput';
+import { pyStr } from '../pyUtils';
 
 import { BaseReplacementComponentProps, ReplacementType, StringsConfig } from './CreateReplacementState';
 
@@ -28,7 +29,7 @@ export const buildCode = (col: string, colType: string, cfg: StringsConfig): Cre
   if (ignoreCase) {
     flags += ' | re.IGNORECASE';
   }
-  let valStr = `' + re.escape('${value}') + '`;
+  let valStr = `' + re.escape(${pyStr(value)}) + '`;
   if (isChar) {
     valStr = `[${valStr}]+`;
   }
@@ -37,7 +38,7 @@ export const buildCode = (col: string, colType: string, cfg: StringsConfig): Cre
   if (replaceVal.toLowerCase() === 'nan') {
     replaceVal = 'np.nan';
   } else if (colType === 'string') {
-    replaceVal = `'${replaceVal}'`;
+    replaceVal = pyStr(replaceVal);
   }
 
   return [

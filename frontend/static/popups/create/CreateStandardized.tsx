@@ -35,7 +35,7 @@ export const buildCode = (cfg: StandardizedConfig): CreateColumnCodeSnippet => {
   let code: string[] = [];
   switch (cfg.algo) {
     case StandardizedAlgoType.ROBUST:
-      code = code.concat(['from sklearn.preprocessing import Robustscalar', 'transformer = Robustscalar()']);
+      code = code.concat(['from sklearn.preprocessing import RobustScaler', 'transformer = RobustScaler()']);
       break;
     case StandardizedAlgoType.QUANTILE:
       code = code.concat([

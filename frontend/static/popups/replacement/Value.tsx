@@ -10,6 +10,7 @@ import { aggParamCode, pivotAggs as buildPivotAggs } from '../analysis/filters/C
 import { CreateColumnCodeSnippet } from '../create/CodeSnippet';
 import { ColumnSelectInput } from '../create/ColumnSelect';
 import { DtaleSelect } from '../create/LabeledSelect';
+import { pyStr } from '../pyUtils';
 
 import { BaseReplacementComponentProps, ReplacementType, ValueConfig, ValueConfigType } from './CreateReplacementState';
 
@@ -38,11 +39,11 @@ export const validateCfg = (
   return undefined;
 };
 
-const valConverter = (val: string | number, colType: string, quote = "'"): string => {
+const valConverter = (val: string | number, colType: string, quote?: string): string => {
   if (`${val}`.toLowerCase() === 'nan') {
     return 'np.nan';
   } else if (colType === 'string') {
-    return `${quote}${val}${quote}`;
+    return quote ? `${quote}${val}${quote}` : pyStr(val);
   }
   return `${val}`;
 };

@@ -1,22 +1,32 @@
+import { pyStr, pyStrs } from '../pyUtils';
+
 import { CreateColumnCodeSnippet } from './CodeSnippet';
 import { CleaningConfig, RandomConfigs, RandomType } from './CreateColumnState';
 
 export const buildRandomCode = (cfg: RandomConfigs): CreateColumnCodeSnippet => {
   switch (cfg.type) {
     case RandomType.STRING: {
+      const kwargs = [];
+      if (cfg.length !== undefined && `${cfg.length}` !== '10') {
+        kwargs.push(`size=${cfg.length}`);
+      }
+      if (cfg.chars) {
+        kwargs.push(`chars=${pyStr(cfg.chars)}`);
+      }
       return [
-        'pd.Series(',
-        "\t[''.join(random.choice(chars) for _ in range(length)) for _ in range(len(df)]),",
-        '\tindex=df.index',
-        ')',
+        'import random',
+        'import string\n',
+        'def id_generator(size=10, chars=string.ascii_uppercase + string.digits):',
+        "\treturn ''.join(random.choice(chars) for _ in range(size))\n",
+        `pd.Series([id_generator(${kwargs.join(', ')}) for _ in range(len(df))], index=df.index)`,
       ];
     }
-    case RandomType.CHOICE:
-      return `pd.Series(np.random.choice(['${(cfg.choices || 'a,b,c,d,e,f')
-        .split(',')
-        .join("','")}'], len(df)), index=df.index)`;
+    case RandomType.CHOICE: {
+      const choices = (cfg.choices || 'a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z').split(',');
+      return `pd.Series(np.random.choice([${pyStrs(choices)}], len(df)), index=df.index)`;
+    }
     case RandomType.BOOL:
-      return 'pd.Series(np.random.choice([True, False], len(data)), index=df.index)';
+      return 'pd.Series(np.random.choice([True, False], len(df)), index=df.index)';
     case RandomType.DATE: {
       const start = cfg.start ?? '19000101';
       const end = cfg.end ?? '21991231';
@@ -26,7 +36,7 @@ export const buildRandomCode = (cfg: RandomConfigs): CreateColumnCodeSnippet => 
           '\tstart_u = start.value // 10 ** 9',
           '\tend_u = end.value // 10 ** 9',
           '\treturn pd.DatetimeIndex(',
-          "\t\t10 ** 9 * np.random.randint(start_u, end_u, n)).view('M8[ns]')",
+          "\t\t(10 ** 9 * np.random.randint(start_u, end_u, n, dtype=np.int64)).view('M8[ns]')",
           '\t)',
           '',
           `pp(pd.Timestamp('${start}'), pd.Timestamp('${end}'), len(df))`,

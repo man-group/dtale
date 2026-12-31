@@ -3,6 +3,7 @@ import * as React from 'react';
 import { WithTranslation, withTranslation } from 'react-i18next';
 
 import { BaseOption } from '../../redux/state/AppState';
+import { pyStr } from '../pyUtils';
 
 import { CreateColumnCodeSnippet } from './CodeSnippet';
 import ColumnSelect from './ColumnSelect';
@@ -25,7 +26,7 @@ export const buildCode = (cfg: StringSplittingConfig): CreateColumnCodeSnippet =
   if (!cfg.col) {
     return undefined;
   }
-  return `df['${cfg.col}'].str.split('${cfg.delimiter}', expand=True)`;
+  return `df['${cfg.col}'].str.split(${pyStr(cfg.delimiter)}, expand=True)`;
 };
 
 const CreateStringSplitting: React.FC<BaseCreateComponentProps & WithTranslation> = ({

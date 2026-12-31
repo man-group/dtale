@@ -203,7 +203,7 @@ def convert_date_val_to_date(group_val):
     return pd.Timestamp(group_val)
 
 
-def group_filter_handler(col_def, group_val, group_classifier):
+def group_filter_handler(col_def, group_val, group_classifier, raw_data=False):
     """
     Builds the filter for one group of a chart.
 
@@ -212,6 +212,8 @@ def group_filter_handler(col_def, group_val, group_classifier):
     :param group_val: value of the group. For most date frequencies this is the last moment of the period
     :param group_classifier: classifier of the group column, see :meth:`dtale.utils.classify_type`
     :type group_classifier: str
+    :param raw_data: filter the original data, which only has "date" rather than "date||M", as for a drill-down
+    :type raw_data: bool, optional
     :return: filter for the output of :meth:`dtale.charts.utils.retrieve_chart_data` and the label of the group
     :rtype: tuple of str
     """
@@ -219,7 +221,7 @@ def group_filter_handler(col_def, group_val, group_classifier):
     if len(col_def_segs) > 1:
         col, freq = col_def_segs
         # the chart data holds "date||M" rather than "date"
-        col_key = build_col_key(col_def)
+        col_key = build_col_key(col if raw_data else col_def)
         if group_val == "NaN":
             return "{col} != {col}".format(col=col_key), "{}: NaN".format(col)
         if freq in ["WD", "H2"]:
@@ -227,12 +229,14 @@ def group_filter_handler(col_def, group_val, group_classifier):
             group_val = int(float(group_val))
         if freq == "WD":
             return (
-                "{} == {}".format(col_key, group_val),
+                "{}{} == {}".format(
+                    col_key, ".dt.dayofweek" if raw_data else "", group_val
+                ),
                 "{}.dt.dayofweek: {}".format(col, group_val),
             )
         elif freq == "H2":
             return (
-                "{} == {}".format(col_key, group_val),
+                "{}{} == {}".format(col_key, ".dt.hour" if raw_data else "", group_val),
                 "{}.dt.hour: {}".format(col, group_val),
             )
 
@@ -256,10 +260,12 @@ def group_filter_handler(col_def, group_val, group_classifier):
                 label = "{col}.dt.year: {year}, {col}.dt.week: {week}".format(
                     col=col, year=year, week=week
                 )
+            # chart data holds the last day of the week for every row, the original data has each day
+            start = ts_val - pd.Timedelta(days=6 if raw_data and freq == "W" else 0)
             return (
                 "{col} >= '{start}' and {col} < '{end}'".format(
                     col=col_key,
-                    start=day,
+                    start=start.strftime("%Y%m%d"),
                     end=(ts_val + pd.Timedelta(days=1)).strftime("%Y%m%d"),
                 ),
                 label,
@@ -326,9 +332,12 @@ def build_group_inputs_filter(df, group_inputs):
 
     def _group_filter(group_val):
         for gc, gv in group_val.items():
-            # maps only have "date" here, not "date||M"
-            col = gc if gc in dtypes else gc.split(CHART_JOINER_CHAR)[0]
-            yield group_filter_handler(gc, gv, classify_type(dtypes[col]))
+            # maps & drill-downs only have "date" here, not "date||M"
+            raw_data = gc not in dtypes
+            col = gc.split(CHART_JOINER_CHAR)[0] if raw_data else gc
+            yield group_filter_handler(
+                gc, gv, classify_type(dtypes[col]), raw_data=raw_data
+            )
 
     def _full_filter():
         for group_val in group_inputs:
@@ -514,24 +523,19 @@ def build_agg_data(
             raise NotImplementedError(
                 "Rolling computations have not been implemented for 3-dimensional charts!"
             )
-        window, comp = map(inputs.get, ["rolling_win", "rolling_comp"])
-        agg_df = df.set_index(x).rolling(window=window)
-        agg_df = pd.DataFrame({c: getattr(agg_df[c], comp)() for c in y})
-        agg_df = agg_df.reset_index()
-        code = [
-            "chart_data = chart_data.set_index('{x}').rolling(window={window})".format(
-                x=x, window=window
-            ),
-            "chart_data = pd.DataFrame({'"
-            + ", ".join(
-                ["'{c}': chart_data['{c}'].{comp}()".format(c=c, comp=comp) for c in y]
-            )
-            + "})",
-            "chart_data = chart_data.reset_index()",
-        ]
-        return agg_df, code, y
 
     aggs = build_aggs(y, z, agg, extended_aggregation)
+    if is_agg:
+        rolling_cfgs = {
+            col: (inputs.get("rolling_win"), inputs.get("rolling_comp"))
+            for col in agg_cols
+        }
+    else:
+        rolling_cfgs = {
+            ext_agg["col"]: (ext_agg.get("window"), ext_agg.get("rolling_comp"))
+            for ext_agg in extended_aggregation
+            if ext_agg["agg"] == "rolling"
+        }
 
     if "drop_duplicates" in aggs:
         groups = [
@@ -539,29 +543,42 @@ def build_agg_data(
         ]
         if len(groups) == 1:
             groups = groups[0]
-            code = "chart_data = chart_data[['{}']].drop_duplicates()".format(
-                "','".join(idx_cols + aggs["drop_duplicates"])
-            )
+            code = [
+                "chart_data = chart_data[['{}']].drop_duplicates()".format(
+                    "','".join(idx_cols + aggs["drop_duplicates"])
+                )
+            ]
         else:
             groups = pd.merge(*groups, on=idx_cols, how="outer")
-            code = (
-                "idx_cols = ['{}']\n"
-                "agg_cols = ['{}']\n"
-                "chart_data = pd.merge(\n"
-                "\t*[chart_data[idx_cols + [col]].drop_duplicates() for col in agg_cols],\n"
-                "\ton=idx_cols,\n"
-                "\thow='outer'\n"
-                ")"
-            ).format("','".join(idx_cols), "','".join(aggs["drop_duplicates"]))
+            code = [
+                (
+                    "idx_cols = ['{}']\n"
+                    "agg_cols = ['{}']\n"
+                    "chart_data = pd.merge(\n"
+                    "\t*[chart_data[idx_cols + [col]].drop_duplicates() for col in agg_cols],\n"
+                    "\ton=idx_cols,\n"
+                    "\thow='outer'\n"
+                    ")"
+                ).format("','".join(idx_cols), "','".join(aggs["drop_duplicates"]))
+            ]
         group_cols = [
             "{}{}drop_duplicates".format(col, CHART_JOINER_CHAR)
             for col in aggs["drop_duplicates"]
         ]
         groups.columns = idx_cols + group_cols
+        code.append(
+            "chart_data.columns = ['{}']".format("','".join(idx_cols + group_cols))
+        )
     else:
         groups = pandas_util.groupby(df, idx_cols, dropna=dropna)
         groups, code, group_cols = compute_aggs(
-            df, groups, aggs, idx_cols, group_col, dropna=dropna
+            df,
+            groups,
+            aggs,
+            idx_cols,
+            group_col,
+            dropna=dropna,
+            rolling_cfgs=rolling_cfgs,
         )
 
     if animate_by is not None:
@@ -571,8 +588,8 @@ def build_agg_data(
         groups = groups.reindex(full_idx).fillna(0)
         code += [
             "idx_cols = ['{cols}']".format(cols="', '".join(idx_cols)),
-            "full_idx = pd.MultiIndex.from_product([df[c].unique() for c in idx_cols], names=idx_cols)"
-            "chart_data = chart_data.reindex(full_idx).fillna(0)",
+            "full_idx = pd.MultiIndex.from_product([chart_data[c].unique() for c in idx_cols], names=idx_cols)",
+            "chart_data = chart_data.set_index(idx_cols).reindex(full_idx).fillna(0).reset_index()",
         ]
     if groups.index.name != "index":
         return groups.reset_index(), code, group_cols
@@ -599,41 +616,99 @@ def parse_final_col(final_col):
     return final_col, None
 
 
-def compute_aggs(df, groups, aggs, idx_cols, group_col, dropna=True):
+def compute_rolling(df, cols, idx_cols, rolling_cfgs, dropna=True):
+    """
+    Applies rolling computations to the rows of each group in the order of the x-axis, the last of the index columns.
+
+    :param rolling_cfgs: window & computation for each column
+    :type rolling_cfgs: dict
+    :return: dataframe with one row for each input row & the code for building it
+    :rtype: tuple of :class:`pandas:pandas.DataFrame`, str
+    """
+    group_cols = idx_cols[:-1]
+    rolling_data = {}
+    code = []
+    if group_cols and dropna:
+        # older versions of pandas return fewer rows from "transform" if there are missing groups
+        df = df.dropna(subset=group_cols)
+        code.append(
+            "chart_data = chart_data.dropna(subset=['{}'])".format(
+                "', '".join(group_cols)
+            )
+        )
+    code.append(
+        "chart_data_rolling = pd.DataFrame(index=chart_data.set_index(['{}']).index)".format(
+            "', '".join(idx_cols)
+        )
+    )
+    if group_cols:
+        groups = pandas_util.groupby(df, group_cols, dropna=dropna)
+        groups_code = pandas_util.groupby_code(group_cols, dropna=dropna)
+        if not dropna:
+            # pandas 1.1 can't run "transform" on missing groups, so use the number of each group
+            groups = df.groupby(groups.ngroup().values)
+            code.append(
+                "chart_data_groups = chart_data{}.ngroup().values".format(groups_code)
+            )
+            groups_code = ".groupby(chart_data_groups)"
+    for col in cols:
+        window, comp = rolling_cfgs[col]
+        window = int(window)
+        if group_cols:
+            vals = groups[col].transform(
+                lambda x, window=window, comp=comp: getattr(x.rolling(window), comp)()
+            )
+            col_code = "{}['{}'].transform(lambda x: x.rolling({}).{}())".format(
+                groups_code, col, window, comp
+            )
+        else:
+            vals = getattr(df[col].rolling(window), comp)()
+            col_code = "['{}'].rolling({}).{}()".format(col, window, comp)
+        rolling_data[col] = vals.values
+        code.append(
+            "chart_data_rolling['{}'] = chart_data{}.values".format(col, col_code)
+        )
+    rolling_data = pd.DataFrame(
+        rolling_data, index=df.set_index(idx_cols).index, columns=cols
+    )
+    return rolling_data, "\n".join(code)
+
+
+def compute_aggs(df, groups, aggs, idx_cols, group_col, dropna=True, rolling_cfgs=None):
     all_code = []
     all_calculated_aggs = []
     all_calculated_cols = []
     for curr_agg, curr_agg_cols in aggs.items():
         chart_data_key = "chart_data_{}".format(curr_agg)
         if curr_agg in ["pctsum", "pctct"]:
-            func = "sum" if curr_agg == "pctsum" else "size"
             subidx_cols = [c for c in idx_cols if c not in make_list(group_col)]
-            calc_group = getattr(groups[curr_agg_cols], func)()
-            calc_group = (
-                calc_group
-                / getattr(
-                    pandas_util.groupby(df, subidx_cols, dropna=dropna)[curr_agg_cols],
-                    func,
-                )()
-                * 100
-            )
-            if isinstance(calc_group, pd.Series):
-                calc_group.name = curr_agg_cols[0]
-                calc_group = calc_group.to_frame()
-
-            if len(curr_agg_cols) > 1:
-                groups.columns = curr_agg_cols
-            elif len(curr_agg_cols) == 1:
-                groups.name = curr_agg_cols[0]
-            code = (
-                "{chart_data} = chart_data{groupby}[['{agg_cols}']].{agg}()\n"
-                "{chart_data} = {chart_data} / {chart_data}{subgroupby}.{agg}()"
-            )
+            subgroups = pandas_util.groupby(df, subidx_cols, dropna=dropna)
+            if curr_agg == "pctsum":
+                calc_group = (
+                    groups[curr_agg_cols].sum() / subgroups[curr_agg_cols].sum()
+                )
+                code = (
+                    "{chart_data} = chart_data{groupby}[['{agg_cols}']].sum()\n"
+                    "{chart_data} = {chart_data} / chart_data{subgroupby}[['{agg_cols}']].sum() * 100"
+                )
+            else:
+                pct = groups.size() / subgroups.size()
+                calc_group = pd.concat([pct] * len(curr_agg_cols), axis=1)
+                calc_group.columns = curr_agg_cols
+                code = (
+                    "{chart_data} = chart_data{groupby}.size()\n"
+                    "{chart_data} = {chart_data} / chart_data{subgroupby}.size() * 100\n"
+                    "{chart_data} = pd.concat([{chart_data}] * {ct}, axis=1)"
+                )
+            calc_group = calc_group * 100
+            if len(idx_cols) > 1:
+                # older versions of pandas change the order of the levels when dividing
+                calc_group = calc_group.reorder_levels(idx_cols)
             code = code.format(
                 groupby=pandas_util.groupby_code(idx_cols, dropna=dropna),
                 subgroupby=pandas_util.groupby_code(subidx_cols, dropna=dropna),
-                agg_cols="', '".join(make_list(curr_agg_cols)),
-                agg=func,
+                agg_cols="', '".join(curr_agg_cols),
+                ct=len(curr_agg_cols),
                 chart_data=chart_data_key,
             )
             all_code.append(code)
@@ -656,8 +731,8 @@ def compute_aggs(df, groups, aggs, idx_cols, group_col, dropna=True):
                     "\tfor col in ['{agg_cols}']:\n"
                     "\t\tyield groups[[col]].apply(\n"
                     "\t\t\tlambda x: x.sort_values(by=col, ascending=True).{agg_func}(1)\n"
-                    "\t\t)\n\n"
-                    "{chart_data} = pd.DataFrame(list(_build_first_last()), columns=['{agg_cols}'])"
+                    "\t\t).reset_index(-1, drop=True)\n\n"
+                    "{chart_data} = pd.concat(list(_build_first_last()), axis=1)"
                 ).format(
                     groupby=pandas_util.groupby_code(idx_cols, dropna=dropna),
                     agg_cols="', '".join(curr_agg_cols),
@@ -665,6 +740,13 @@ def compute_aggs(df, groups, aggs, idx_cols, group_col, dropna=True):
                     chart_data=chart_data_key,
                 )
             ]
+        elif curr_agg == "rolling":
+            if len(aggs) > 1 and df.duplicated(idx_cols).any():
+                raise ChartBuildingError(DUPES_MSG.format(", ".join(idx_cols)))
+            calc_group, code = compute_rolling(
+                df, curr_agg_cols, idx_cols, rolling_cfgs, dropna=dropna
+            )
+            all_code.append(code)
         else:
             calc_group = pandas_util.run_agg(groups[curr_agg_cols], curr_agg)
             all_code += [

@@ -31,18 +31,18 @@ export const buildCode = (cfg: CumsumConfig): CreateColumnCodeSnippet => {
       return [
         `df.groupby(['${cfg.group.join("', '")}'])[[`,
         ...colChunks.map((cols) => `\t'${cols.join("', '")}',`),
-        ']].cumsum(axis=0)',
+        ']].cumsum()',
       ];
     }
 
-    return [`df[[`, ...colChunks.map((cols) => `\t'${cols.join("', '")}',`), ']].cumsum(axis=0)'];
+    return [`df[[`, ...colChunks.map((cols) => `\t'${cols.join("', '")}',`), ']].cumsum()'];
   }
 
   if (!!cfg.group?.length) {
-    return `df.groupby(['${cfg.group.join("', '")}'])[['${cfg.cols.join("', '")}']].cumsum(axis=0)`;
+    return `df.groupby(['${cfg.group.join("', '")}'])[['${cfg.cols.join("', '")}']].cumsum()`;
   }
 
-  return `df[['${cfg.cols.join("', '")}']].cumsum(axis=0)`;
+  return `df[['${cfg.cols.join("', '")}']].cumsum()`;
 };
 
 const CreateCumsum: React.FC<BaseCreateComponentProps & WithTranslation> = ({

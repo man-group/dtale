@@ -1,6 +1,8 @@
 import { TFunction } from 'i18next';
 import * as React from 'react';
 
+import { pyStr } from '../pyUtils';
+
 import { CreateColumnCodeSnippet } from './CodeSnippet';
 import {
   BaseCreateComponentProps,
@@ -23,12 +25,12 @@ export const buildCode = (left: OperandState, right: OperandState): CreateColumn
     if (!col) {
       return undefined;
     }
-    code += `df['${col}'].astype('str')`;
+    code += `df[${pyStr(col)}].astype('str')`;
   } else {
     if (!left.val) {
       return undefined;
     }
-    code += `'${left.val}'`;
+    code += pyStr(left.val);
   }
   code += ' + ';
   if (right.type === OperandDataType.COL) {
@@ -36,12 +38,12 @@ export const buildCode = (left: OperandState, right: OperandState): CreateColumn
     if (!col) {
       return undefined;
     }
-    code += `df['${col}'].astype('str')`;
+    code += `df[${pyStr(col)}].astype('str')`;
   } else {
     if (!right.val) {
       return undefined;
     }
-    code += `'${right.val}'`;
+    code += pyStr(right.val);
   }
   return code;
 };

@@ -372,6 +372,16 @@ def test_data_slope():
 
 
 @pytest.mark.unit
+def test_data_slope_with_unequal_steps():
+    df = pd.DataFrame({"val": [1, 2, 4, 7, 5, 1, 1, 1.5, 9]})
+    data_id, column_type = "1", "data_slope"
+    build_data_inst({data_id: df})
+
+    builder = ColumnBuilder(data_id, column_type, "val_data_slope", {"col": "val"})
+    verify_builder(builder, lambda col: list(col) == [1, 1, 1, 1, 2, 2, 3, 4, 4])
+
+
+@pytest.mark.unit
 def test_rolling(rolling_data):
     import dtale.views as views
 
@@ -406,6 +416,19 @@ def test_exponential_smoothing(rolling_data):
     cfg = {"col": "0", "alpha": 0.3}
     builder = ColumnBuilder(data_id, column_type, "0_exp_smooth", cfg)
     verify_builder(builder, lambda col: col.isnull().sum() == 0)
+
+
+@pytest.mark.unit
+def test_exponential_smoothing_with_missing_values():
+    df = pd.DataFrame({"val": [np.nan, 1, np.nan, 4, 2, np.nan]})
+    data_id, column_type = "1", "exponential_smoothing"
+    build_data_inst({data_id: df})
+
+    cfg = {"col": "val", "alpha": 0.5}
+    builder = ColumnBuilder(data_id, column_type, "val_exp_smooth", cfg)
+    output = builder.build_column()
+    assert pd.isnull(output[0])
+    assert list(output[1:]) == [1, 1, 2.5, 2.25, 2.25]
 
 
 @pytest.mark.skipif(

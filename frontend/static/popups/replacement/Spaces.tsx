@@ -3,6 +3,7 @@ import { withTranslation, WithTranslation } from 'react-i18next';
 
 import { CreateColumnCodeSnippet } from '../create/CodeSnippet';
 import { LabeledInput } from '../create/LabeledInput';
+import { pyStr } from '../pyUtils';
 
 import { BaseReplacementComponentProps, ReplacementType, SpacesConfig } from './CreateReplacementState';
 
@@ -11,9 +12,9 @@ export const buildCode = (col: string, cfg: SpacesConfig): CreateColumnCodeSnipp
   if (replaceVal.toLowerCase() === 'nan') {
     replaceVal = 'np.nan';
   } else {
-    replaceVal = `'${replaceVal}'`;
+    replaceVal = pyStr(replaceVal);
   }
-  return `df.loc[:, '${col}'] = df['${col}'].replace(r'^\\\\s+$', ${replaceVal}, regex=True)`;
+  return `df.loc[:, '${col}'] = df['${col}'].replace(r'^\\s+$', ${replaceVal}, regex=True)`;
 };
 
 const Spaces: React.FC<BaseReplacementComponentProps & WithTranslation> = ({ col, updateState, t }) => {

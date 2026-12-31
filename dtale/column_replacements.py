@@ -49,7 +49,7 @@ def get_inner_replacement_value_as_str(val, series):
     if isinstance(val, string_types) and val.lower() == "nan":
         return "np.nan"
     if classify_type(find_dtype(series)) == "S":
-        return "'{value}'".format(value=val)
+        return repr(val)
     return val
 
 
@@ -57,6 +57,11 @@ def get_replacement_value_as_str(cfg, prop, series):
     value = (cfg or {}).get(prop)
     value = "nan" if value is None else value
     return get_inner_replacement_value_as_str(value, series)
+
+
+def knn_neighbors(cfg):
+    # the popup sends "nNeighbors"
+    return int(cfg.get("nNeighbors") or cfg.get("n_neighbors") or 2)
 
 
 class PartialReplacement(ReplaceColumnBuilder):
@@ -77,12 +82,18 @@ class SpaceReplacement(object):
         self.cfg = cfg
         self.name = name
 
+    def _value_prop(self):
+        # the popup sends "replace", "value" is what was read before
+        return "replace" if "replace" in (self.cfg or {}) else "value"
+
     def build_column(self, data):
-        value = get_replacement_value(self.cfg, "value")
+        value = get_replacement_value(self.cfg, self._value_prop())
         return data[self.col].replace(r"^\s+$", value, regex=True)
 
     def build_code(self, data):
-        value = get_replacement_value_as_str(self.cfg, "value", data[self.col])
+        value = get_replacement_value_as_str(
+            self.cfg, self._value_prop(), data[self.col]
+        )
         return "df.loc[:, '{name}'] = df['{col}'].replace(r'^\\s+$', {value}, regex=True)".format(
             name=self.name or self.col, col=self.col, value=value
         )
@@ -115,10 +126,10 @@ class StringReplacement(object):
         if ignore_case:
             flags |= re.IGNORECASE
 
-        regex_exp = "r'^ *{value} *$'.format(value=re.escape({value}))"
+        # the same pattern as "build_column"
+        regex_exp = "'^.*' + re.escape({!r}) + '.*$'".format(value)
         if is_char:
-            regex_exp = "r'^.*[{value}].*$'.format(value=re.escape({value}))"
-        regex_exp = regex_exp.format(value=value)
+            regex_exp = "'^.*[' + re.escape({!r}) + ']+.*$'".format(value)
 
         replace_with = get_replacement_value_as_str(self.cfg, "replace", data[self.col])
 
@@ -239,7 +250,7 @@ class ImputerReplacement(object):
                 raise Exception(
                     "You must have at least scikit-learn 0.22.0 installed in order to use the Iterative Imputer!"
                 )
-            n_neighbors = self.cfg.get("n_neighbors") or 2
+            n_neighbors = knn_neighbors(self.cfg)
             imputer = KNNImputer(n_neighbors=n_neighbors)
         elif imputer_type == "simple":
             try:
@@ -268,7 +279,7 @@ class ImputerReplacement(object):
                 ).format(col=self.col)
             )
         elif imputer_type == "knn":
-            n_neighbors = self.cfg.get("n_neighbors") or 2
+            n_neighbors = knn_neighbors(self.cfg)
             code.append(
                 (
                     "from sklearn.impute import KNNImputer\n\n"

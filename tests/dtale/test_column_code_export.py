@@ -108,6 +108,7 @@ BUILDERS = [
     ("rolling", dict(col="f", comp="mean", window="2", min_periods="1")),
     ("rolling", dict(col="g", comp="sum", window="2", on="d")),
     ("exponential_smoothing", dict(col="g", alpha=0.5)),
+    ("exponential_smoothing", dict(col="f", alpha=0.5)),
     ("cumsum", dict(cols=["i", "g"])),
     ("cumsum", dict(cols=["i", "g"], group=["t"])),
     ("shift", dict(col="i", periods=2, dtype="int64")),
@@ -243,3 +244,54 @@ def test_shift_invalid_fill_value():
     cfg = dict(col="b", periods=1, fillValue="maybe", dtype="bool")
     with pytest.raises(ValueError, match="'maybe' is not a boolean"):
         ShiftBuilder("new", cfg).build_column(source_data())
+
+
+@pytest.mark.unit
+def test_shift_fill_value_for_other_types():
+    # types which aren't converted take the value as it was typed
+    cfg = dict(col="c", periods=1, fillValue="1d", dtype="timedelta64[ns]")
+    assert "fill_value='1d'" in ShiftBuilder("new", cfg).build_code()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "replacement_type,col,cfg",
+    [
+        ("spaces", "s", dict(replace="x")),
+        ("spaces", "s", dict(replace="it's")),
+        ("spaces", "s", dict(value="x")),
+        ("strings", "s", dict(value="it's", isChar=False, ignoreCase=False)),
+        ("strings", "s", dict(value="a", isChar=True, ignoreCase=True, replace="'")),
+        ("strings", "s", dict(value="\\", isChar=False, ignoreCase=False)),
+        ("value", "t", [dict(type="raw", value="ab", replace="it's")]),
+    ],
+)
+def test_replacement_code(replacement_type, col, cfg):
+    from dtale.column_replacements import ColumnReplacement
+
+    data_id = startup()
+    builder = ColumnReplacement(data_id, col, replacement_type, cfg)
+    scope = dict(df=source_data(), pd=pd, np=np)
+    exec(builder.build_code(), scope)
+    pd.testing.assert_series_equal(
+        scope["df"][col], builder.build_replacements(), check_names=False
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("key", ["replace", "value"])
+def test_spaces_replacement_uses_the_value_entered(key):
+    from dtale.column_replacements import ColumnReplacement
+
+    builder = ColumnReplacement(startup(), "s", "spaces", {key: "x"})
+    assert builder.build_replacements()[5] == "x"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("key", ["nNeighbors", "n_neighbors"])
+def test_knn_imputer_uses_the_neighbors_entered(key):
+    pytest.importorskip("sklearn.impute")
+    from dtale.column_replacements import ColumnReplacement
+
+    builder = ColumnReplacement(startup(), "f", "imputer", {"type": "knn", key: 3})
+    assert "n_neighbors=3" in builder.build_code()

@@ -1,4 +1,5 @@
 import { ColumnType, findColType } from '../../dtale/gridUtils';
+import { pyStr } from '../pyUtils';
 
 import { CreateColumnCodeSnippet } from './CodeSnippet';
 import { IntToBoolCfg, TypeConversionConfig } from './CreateColumnState';
@@ -14,7 +15,7 @@ const buildMixedCode = (col: string, to: string): CreateColumnCodeSnippet => {
     return [
       'import numpy as np',
       'bool_map = dict(true=True, false=False)',
-      `${s(col)}.apply(lambda b: bool_map.get(str(b).lower(), np.nan)`,
+      `${s(col)}.apply(lambda b: bool_map.get(str(b).lower(), np.nan))`,
     ];
   }
   return standardConv(col, to);
@@ -23,8 +24,8 @@ const buildMixedCode = (col: string, to: string): CreateColumnCodeSnippet => {
 const buildStringCode = (col: string, to: string, fmt?: string): CreateColumnCodeSnippet => {
   // date, int, float, bool, category
   if (to === 'date') {
-    const kwargs = fmt ? `format='${fmt}'` : 'infer_datetime_format=True';
-    return `pd.to_datetime(${s(col)}, ${kwargs})`;
+    const kwargs = fmt ? `, format=${pyStr(fmt)}` : '';
+    return `pd.to_datetime(${s(col)}${kwargs})`;
   } else if (to === 'int') {
     return [
       `s = ${s(col)}`,
@@ -67,7 +68,7 @@ const buildIntCode = (col: string, to: string, unit?: string, cfg?: IntToBoolCfg
       conds.push(`cond${conds.length + 1} = (${s(col)} < ${cfg?.lessThan.value})`);
     }
     if (!conds.length) {
-      return 'False';
+      return 'pd.Series(False, index=df.index)';
     }
     return [...conds, conds.map((_, i) => `cond${i + 1}`).join(' | ')];
   }
@@ -78,11 +79,11 @@ const buildDateCode = (col: string, to: string, fmt?: string, unit?: string): Cr
   // str, int
   if (to === 'int') {
     if (unit === 'YYYYMMDD') {
-      return `pd.Series(${s(col)}.dt.strftime('%Y%m%d').astype(int)`;
+      return `${s(col)}.dt.strftime('%Y%m%d').astype(int)`;
     }
     return ['import time', `${s(col)}.apply(lambda x: time.mktime(x.timetuple())).astype(int)`];
   }
-  return `pd.Series(${s(col)}.dt.strftime('${fmt}')`;
+  return `${s(col)}.dt.strftime(${pyStr(fmt || '%Y%m%d')})`;
 };
 
 export const buildCode = (cfg: TypeConversionConfig): CreateColumnCodeSnippet => {

@@ -7,13 +7,13 @@ import { buildCode as buildValueCode } from '../../../popups/replacement/Value';
 describe('CreateReplacement buildCode tests', () => {
   it('Spaces buildCode test', () => {
     let code = buildSpacesCode('foo', { replace: 'a' });
-    expect(code).toBe("df.loc[:, 'foo'] = df['foo'].replace(r'^\\\\s+$', 'a', regex=True)");
+    expect(code).toBe("df.loc[:, 'foo'] = df['foo'].replace(r'^\\s+$', 'a', regex=True)");
 
     code = buildSpacesCode('foo', { replace: 'nan' });
-    expect(code).toBe("df.loc[:, 'foo'] = df['foo'].replace(r'^\\\\s+$', np.nan, regex=True)");
+    expect(code).toBe("df.loc[:, 'foo'] = df['foo'].replace(r'^\\s+$', np.nan, regex=True)");
 
     code = buildSpacesCode('foo', { replace: '' });
-    expect(code).toBe("df.loc[:, 'foo'] = df['foo'].replace(r'^\\\\s+$', '', regex=True)");
+    expect(code).toBe("df.loc[:, 'foo'] = df['foo'].replace(r'^\\s+$', '', regex=True)");
   });
 
   it('Value buildCode test', () => {
