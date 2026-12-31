@@ -3270,26 +3270,31 @@ def build_correlations_matrix(data_id, is_pps=False, encode_strings=False, image
             valid_corr_cols += dummy_cols
         str_encodings_code = (
             "str_corr_cols = [\n\t'{valid_str_corr_cols}'\n]\n"
-            "dummies = pd.get_dummies(corr_data, str_corr_cols)\n"
-            "corr_data.loc[:, dummies.columns] = dummies\n"
-        ).format(valid_str_corr_cols="', '".join(valid_str_corr_cols))
+            "dummies = pd.get_dummies(df[str_corr_cols], columns=str_corr_cols{dtype})\n"
+            "df[dummies.columns] = dummies\n"
+        ).format(
+            valid_str_corr_cols="', '".join(valid_str_corr_cols),
+            dtype=", dtype='int'" if dummy_kwargs else "",
+        )
     else:
         data = data[valid_corr_cols]
 
-    corr_cols_str = "'\n\t'".join(
+    corr_cols_str = "',\n\t'".join(
         ["', '".join(chunk) for chunk in divide_chunks(valid_corr_cols, 8)]
     )
 
     pps_data = None
     if is_pps:
-        code = build_code_export(data_id, imports="import ppscore\n")
+        code = build_code_export(
+            data_id, imports="import pandas as pd\nimport ppscore\n\n"
+        )
         code.append(
             (
                 "corr_cols = [\n"
                 "\t'{corr_cols}'\n"
                 "]\n"
-                "corr_data = df[corr_cols]\n"
                 "{str_encodings}"
+                "corr_data = df[corr_cols]\n"
                 "corr_data = ppscore.matrix(corr_data)\n"
             ).format(corr_cols=corr_cols_str, str_encodings=str_encodings_code)
         )
@@ -3496,11 +3501,15 @@ def update_df_for_encoded_strings(df, dummy_cols, cols, code):
     code.append(
         (
             "dummy_cols = ['{}']\n"
-            "dummies = pd.get_dummies(df[dummy_cols], columns=dummy_cols)\n"
+            "dummies = pd.get_dummies(df[dummy_cols], columns=dummy_cols{})\n"
             "final_cols = ['{}']\n"
             "dummies = dummies[[c for c in dummies.columns if c in final_cols]]\n"
-            "df.loc[:, dummies.columns] = dummies"
-        ).format("', '".join(dummy_cols), "', '".join(cols))
+            "df[dummies.columns] = dummies"
+        ).format(
+            "', '".join(dummy_cols),
+            ", dtype='int'" if dummy_kwargs else "",
+            "', '".join(cols),
+        )
     )
     return df
 
@@ -3556,11 +3565,15 @@ def get_correlations_ts(data_id):
         code.append(
             (
                 "corr_ts = df[['{date_col}', '{col1}', '{col2}']].set_index('{date_col}')\n"
-                "corr_ts = corr_ts[['{col1}', '{col2}']].rolling({rolling_window}, min_periods=min_periods).corr()\n"
+                "corr_ts = corr_ts[['{col1}', '{col2}']].rolling({rolling_window}, min_periods={min_periods}).corr()\n"
                 "corr_ts = corr_ts.reset_index().dropna()\n"
                 "corr_ts = corr_ts[corr_ts['level_1'] == '{col1}'][['{date_col}', '{col2}']]"
             ).format(
-                col1=col1, col2=col2, date_col=date_col, rolling_window=rolling_window
+                col1=col1,
+                col2=col2,
+                date_col=date_col,
+                rolling_window=rolling_window,
+                min_periods=min_periods,
             )
         )
     else:
@@ -3572,8 +3585,9 @@ def get_correlations_ts(data_id):
         data = data[data.column == col1][["date", col2]]
         code.append(
             (
-                "corr_ts = df.groupby('{date_col}')['{cols}'].corr(method='pearson')\n"
+                "corr_ts = df.groupby('{date_col}')[['{cols}']].corr(method='pearson')\n"
                 "corr_ts.index.names = ['date', 'column']\n"
+                "corr_ts = corr_ts.reset_index()\n"
                 "corr_ts = corr_ts[corr_ts.column == '{col1}'][['date', '{col2}']]\n"
             ).format(col1=col1, col2=col2, date_col=date_col, cols="', '".join(cols))
         )
@@ -3657,9 +3671,9 @@ def get_scatter(data_id):
         date_index = min(date_index + max(min_periods - 1, 1), len(dates) - 1)
         selected_date = dates[date_index]
         idx = min(data[data[date_col] == selected_date].index) + 1
-        selected_date = json_date(selected_date, nan_display=None)
+        end_date = json_date(selected_date, nan_display=None)
         selected_date = "{} thru {}".format(
-            json_date(dates[max(date_index - (window - 1), 0)]), selected_date
+            json_date(dates[max(date_index - (window - 1), 0)]), end_date
         )
         data = data.iloc[max(idx - window, 0) : idx]
         data = data[cols + [date_col]].dropna(how="any")
@@ -3667,11 +3681,11 @@ def get_scatter(data_id):
         code.append(
             (
                 "idx = min(df[df['{date_col}'] == '{date}'].index) + 1\n"
-                "scatter_data = scatter_data.iloc[max(idx - {window}, 0):idx]\n"
-                "scatter_data = scatter_data['{cols}'].dropna(how='any')"
+                "scatter_data = df.iloc[max(idx - {window}, 0):idx]\n"
+                "scatter_data = scatter_data[['{cols}']].dropna(how='any')"
             ).format(
                 date_col=date_col,
-                date=selected_date,
+                date=end_date,
                 window=window,
                 cols="', '".join(sorted(list(set(cols)) + [date_col])),
             )
@@ -3695,7 +3709,7 @@ def get_scatter(data_id):
             ).format(date_col=date_col, date=selected_date)
         )
         code.append(
-            "scatter_data = scatter_data['{cols}'].dropna(how='any')".format(
+            "scatter_data = scatter_data[['{cols}']].dropna(how='any')".format(
                 cols="', '".join(cols)
             )
         )
@@ -3723,7 +3737,7 @@ def get_scatter(data_id):
             "pearson = s0.corr(s1, method='pearson')\n"
             "spearman = s0.corr(s1, method='spearman')\n"
             "\nimport ppscore\n\n"
-            "pps = ppscore.score(data, '{col1}', '{col2}')\n"
+            "pps = ppscore.score(scatter_data, '{col1}', '{col2}')\n"
             "only_in_s0 = len(scatter_data[scatter_data['{col1}'].isnull()])\n"
             "only_in_s1 = len(scatter_data[scatter_data['{col2}'].isnull()])"
         ).format(col1=col1, col2=col2, idx_col=idx_col)

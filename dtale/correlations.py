@@ -37,8 +37,8 @@ def build_matrix(data_id, data, cols, code_formatting_vars=None):
                 "corr_cols = [\n"
                 "\t'{corr_cols}'\n"
                 "]\n"
-                "corr_data = df[corr_cols]\n"
                 "{str_encodings}"
+                "corr_data = df[corr_cols]\n"
                 "corr_data = corr_data.corr(method='pearson')"
             ).format(
                 **dict_merge(
@@ -59,10 +59,10 @@ def build_matrix(data_id, data, cols, code_formatting_vars=None):
                 "corr_cols = [\n"
                 "\t'{corr_cols}'\n"
                 "]\n"
-                "corr_data = df[corr_cols]\n"
                 "{str_encodings}"
+                "corr_data = df[corr_cols]\n"
                 "corr_data = np.corrcoef(corr_data.values, rowvar=False)\n"
-                "corr_data = pd.DataFrame(corr_data, columns=[corr_cols], index=[corr_cols])"
+                "corr_data = pd.DataFrame(corr_data, columns=corr_cols, index=corr_cols)"
             ).format(
                 **dict_merge(
                     {"corr_cols": "", "str_encodings": ""}, code_formatting_vars
