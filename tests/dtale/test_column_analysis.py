@@ -416,6 +416,65 @@ def test_get_column_analysis_qq():
         assert all(len(response_data[prop]) == 100 for prop in ["x", "y", "x2", "y2"])
 
 
+def run_analysis_code(df, **params):
+    import dtale.views as views
+
+    with app.test_client() as c:
+        build_data_inst({c.port: df})
+        build_dtypes({c.port: views.build_dtypes_state(df)})
+        build_settings({c.port: {}})
+        response = c.get(
+            "/dtale/column-analysis/{}".format(c.port), query_string=params
+        ).get_json()
+    assert "error" not in response
+    scope = dict(df=df.copy())
+    exec(response["code"], scope)
+    return response, scope["figure"]
+
+
+def dates_data():
+    dates = pd.date_range("2020-01-01 00:00:00.5", periods=12, freq="7h")
+    return pd.DataFrame(
+        dict(
+            date=dates.where(np.arange(12) != 5),
+            num=np.arange(12) % 5,
+            text=list("xyz" * 4),
+        )
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("col", ["date", "num"])
+@pytest.mark.parametrize("target", ["text", "num", "date"])
+def test_histogram_code_with_target(col, target):
+    if col == target:
+        pytest.skip("a column can't be its own target")
+    response, figure = run_analysis_code(
+        dates_data(), col=col, type="histogram", bins=4, target=target
+    )
+    assert [list(bar.y) for bar in figure.data] == [
+        t["data"] for t in response["targets"]
+    ]
+    assert list(figure.data[0].x) == response["labels"]
+
+
+@pytest.mark.unit
+def test_histogram_code_with_dates():
+    response, figure = run_analysis_code(
+        dates_data(), col="date", type="histogram", bins=4
+    )
+    assert list(figure.data[0].y) == response["data"]
+    np.testing.assert_allclose(
+        figure.data[0].x, [float(label) for label in response["labels"]]
+    )
+
+
+@pytest.mark.unit
+def test_qq_code_with_dates():
+    response, figure = run_analysis_code(dates_data(), col="date", type="qq")
+    np.testing.assert_allclose(figure.data[0].y, response["y"])
+
+
 @pytest.mark.unit
 def test_get_column_analysis_frequency(unittest):
     import dtale.views as views
