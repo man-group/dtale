@@ -67,18 +67,24 @@ def handle_cleaners(s, cleaners):
     return s, cleaner_code
 
 
+def density_float(x):
+    """Densities can be any size, so this rounds to significant digits rather than to a number of decimals."""
+    return float("{:.6g}".format(x)) if np.isfinite(x) else json_float(x)
+
+
 def build_kde(s, hist_labels, selected_col):
     try:
         kde = sts.gaussian_kde(s)
         kde_data = kde.pdf(hist_labels)
-        kde_data = [json_float(k, precision=12) for k in kde_data]
+        kde_data = [density_float(k) for k in kde_data]
         code = [
             "import scipy.stats as sts",
             "kde = sts.gaussian_kde(s['{}'])".format(selected_col),
             "kde_data = kde.pdf(np.linspace(labels.min(), labels.max()))",
         ]
         return kde_data, code
-    except np.linalg.LinAlgError:
+    except (np.linalg.LinAlgError, ValueError):
+        # there's no estimate for a single value or for values which are all the same
         return None, []
 
 
@@ -162,7 +168,9 @@ class HistogramAnalysis(object):
     def build_histogram_data(self, series):
         hist_kwargs = {"density": True} if self.density else {"bins": self.bins}
         hist_data, hist_labels = np.histogram(series, **hist_kwargs)
-        hist_data = [json_float(h) for h in hist_data]
+        hist_data = [
+            density_float(h) if self.density else json_float(h) for h in hist_data
+        ]
         decimals = 1
         # drop the first bin because of just a minimum
         labels = [
@@ -187,6 +195,12 @@ class HistogramAnalysis(object):
                 parent.selected_col,
                 json_timestamps(parent.data[parent.selected_col]),
             )
+        desc, desc_code = load_describe(parent.data[parent.selected_col])
+        # there's no bin for an infinite value
+        infinite = parent.data[parent.selected_col].isin([np.inf, -np.inf])
+        has_infinite = bool(infinite.any())
+        if has_infinite:
+            parent.data = parent.data[~infinite]
         kde_code = []
         if self.target is None:
             return_data, hist_labels = self.build_histogram_data(
@@ -218,16 +232,15 @@ class HistogramAnalysis(object):
                     )
                 )
 
-        desc, desc_code = load_describe(parent.data[parent.selected_col])
         dtype_info = global_state.get_dtype_info(parent.data_id, parent.selected_col)
         for p in ["skew", "kurt"]:
             if p in dtype_info:
                 desc[p] = dtype_info[p]
 
         return_data["desc"] = desc
-        return return_data, self._build_code(parent, kde_code, desc_code)
+        return return_data, self._build_code(parent, kde_code, desc_code, has_infinite)
 
-    def _build_code(self, parent, kde_code, desc_code):
+    def _build_code(self, parent, kde_code, desc_code, has_infinite):
         pp = pprint.PrettyPrinter(indent=4)
 
         code = [
@@ -244,6 +257,10 @@ class HistogramAnalysis(object):
                     "\tlambda x: int((time.mktime(x.timetuple()) + (old_div(x.microsecond, 1000000.0))) * 1000\n"
                     ")"
                 ).format(col=parent.selected_col)
+            )
+        if has_infinite:
+            code.append(
+                "s = s[~s['{}'].isin([np.inf, -np.inf])]".format(parent.selected_col)
             )
         if self.target is None:
             hist_kwargs = (
@@ -278,13 +295,16 @@ class HistogramAnalysis(object):
             code += [
                 "charts = [",
                 "\tgo.Bar(x=labels[1:], y=chart, name='Histogram'),",
-                "\tgo.Scatter(",
-                "\t\tx=list(range(len(kde_data))), y=kde_data, name='KDE',"
-                "\t\tyaxis='y2', xaxis='x2',"
-                "\t\t{}".format(LINE_CFG),
-                "\t)",
-                "]",
             ]
+            if kde_code:
+                code += [
+                    "\tgo.Scatter(",
+                    "\t\tx=list(range(len(kde_data))), y=kde_data, name='KDE',"
+                    "\t\tyaxis='y2', xaxis='x2',"
+                    "\t\t{}".format(LINE_CFG),
+                    "\t)",
+                ]
+            code.append("]")
         else:
             layout = pp.pformat(
                 go.Layout(

@@ -3,6 +3,7 @@ import numpy as np
 import os
 import pandas as pd
 import pytest
+from scipy import stats
 
 import dtale.global_state as global_state
 
@@ -529,3 +530,62 @@ def test_histogram_with_narrow_bins():
         assert response["data"] == list(counts)
         assert len(set(response["labels"])) == 20
         assert [float(label) for label in response["labels"]] == list(edges[1:])
+
+
+def load_histogram(df, **params):
+    import dtale.views as views
+
+    with app.test_client() as c:
+        build_data_inst({c.port: df})
+        build_dtypes({c.port: views.build_dtypes_state(df)})
+        build_settings({c.port: {}})
+        response = c.get(
+            "/dtale/column-analysis/{}".format(c.port),
+            query_string=dict(col="a", type="histogram", **params),
+        ).get_json()
+    assert "error" not in response
+    return response
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("scale", [1e-6, 1, 1e5, 1e12])
+def test_histogram_densities_of_any_size(scale):
+    df = pd.DataFrame(dict(a=np.array([1, 2, 2, 3, 3, 3, 4, 4, 5]) * scale))
+    response = load_histogram(df, density="true")
+    densities, bounds = np.histogram(df["a"], density=True)
+    np.testing.assert_allclose(response["data"], densities, rtol=1e-5)
+
+    kde = stats.gaussian_kde(df["a"])(bounds)
+    np.testing.assert_allclose(response["kde"], kde, rtol=1e-5)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("target", [None, "b"])
+def test_histogram_with_infinite_values(target):
+    df = pd.DataFrame(
+        dict(a=[1.0, 2.0, np.inf, 2.5, -np.inf, np.nan], b=list("xxyyxy"))
+    )
+    params = dict(target=target) if target else {}
+    response = load_histogram(df, bins=3, **params)
+    if target:
+        assert [t["data"] for t in response["targets"]] == [[1, 1, 0], [0, 0, 1]]
+    else:
+        assert response["data"] == [1, 0, 2]
+        scope = dict(df=df.copy())
+        exec(response["code"], scope)
+        assert list(scope["figure"].data[0].y) == response["data"]
+    # the description still covers every value
+    assert response["desc"]["total_count"] == "5"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("values", [[1.5], [1.5, np.nan], [2, 2, 2]])
+def test_histogram_without_kde(values):
+    df = pd.DataFrame(dict(a=values))
+    response = load_histogram(df)
+    assert sum(response["data"]) == df["a"].count()
+    assert "kde" not in response
+
+    scope = dict(df=df.copy())
+    exec(response["code"], scope)
+    assert [trace.name for trace in scope["figure"].data] == ["Histogram"]
