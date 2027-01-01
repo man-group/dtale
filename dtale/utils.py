@@ -535,11 +535,18 @@ def normalize_freq(freq):
     """
     if not freq or not pandas_util.check_pandas_version("2.2.0"):
         return freq
-    match = re.match(r"^(\d*)([A-Za-z]+)(-.+)?$", freq)
-    if not match:
+    # Compound frequencies (for example "1H30T") rename each component;
+    # an anchor after "-" (for example "Q-JAN") is not an alias.
+    head, sep, anchor = freq.partition("-")
+    if (sep and not anchor) or not re.fullmatch(r"(?:\d*[A-Za-z]+)+", head):
         return freq
-    multiple, base, anchor = match.groups()
-    return "{}{}{}".format(multiple, FREQ_ALIAS_RENAMES.get(base, base), anchor or "")
+
+    def _rename(match):
+        multiple, base = match.groups()
+        return "{}{}".format(multiple, FREQ_ALIAS_RENAMES.get(base, base))
+
+    renamed = re.sub(r"(\d*)([A-Za-z]+)", _rename, head)
+    return "{}{}{}".format(renamed, sep, anchor)
 
 
 def retrieve_grid_params(req, props=None):
