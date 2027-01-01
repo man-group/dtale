@@ -2437,7 +2437,9 @@ def test_build_code_export_with_query():
     result = build_code_export(data_id)
     code = "\n".join(result)
     assert "query" in code
-    assert "`a` > 1" in code
+    # DataFrame.query doesn't support backticks before pandas 0.25
+    expected = "`a` > 1" if check_pandas_version("0.25.0") else "a > 1"
+    assert expected in code
 
 
 @pytest.mark.unit
