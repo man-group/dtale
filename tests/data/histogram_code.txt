@@ -24,9 +24,6 @@ chart, labels = np.histogram(s['foo'], bins=20)
 stats = df['foo'].describe().to_frame().T
 charts = [
 	go.Bar(x=labels[1:], y=chart, name='Histogram'),
-	go.Scatter(
-		x=list(range(len(kde_data))), y=kde_data, name='KDE',		yaxis='y2', xaxis='x2',		line={'shape': 'spline', 'smoothing': 0.3}, mode='lines'
-	)
 ]
 figure = go.Figure(data=charts, layout=go.Layout({
     'barmode': 'group',
