@@ -913,30 +913,47 @@ def unique_count(s):
     return int(len(s.dropna().unique()))
 
 
+def _columns_and_index_levels(data):
+    """Each column & index level of data which is being loaded, as a series."""
+    if isinstance(data, (pd.DatetimeIndex, pd.PeriodIndex)):
+        yield pd.Series(data)
+        return
+    if isinstance(data, pd.MultiIndex):
+        data = data.to_frame(index=False)
+    if isinstance(data, pd.Series):
+        data = data.to_frame()
+    if isinstance(data, pd.DataFrame):
+        for i in range(data.shape[1]):
+            yield data.iloc[:, i]
+        for i in range(data.index.nlevels):
+            yield pd.Series(data.index.get_level_values(i))
+
+
 def has_periods(data):
     """
     Whether any column or index level holds periods, which :meth:`dtale.utils.format_data` converts to timestamps.
 
     :param data: data which is being loaded
     """
-    if isinstance(data, pd.MultiIndex):
-        data = data.to_frame(index=False)
-    if isinstance(data, pd.Series):
-        data = data.to_frame()
-    if not isinstance(data, pd.DataFrame):
-        return isinstance(data, pd.PeriodIndex)
 
     def _is_period(values):
         if values.dtype != object:
             return str(values.dtype).startswith("period")
-        first = values.first_valid_index() if isinstance(values, pd.Series) else None
+        first = values.first_valid_index()
         return first is not None and isinstance(values.loc[[first]].iloc[0], pd.Period)
 
-    index_levels = (
-        pd.Series(data.index.get_level_values(i)) for i in range(data.index.nlevels)
-    )
-    return any(_is_period(data.iloc[:, i]) for i in range(data.shape[1])) or any(
-        map(_is_period, index_levels)
+    return any(map(_is_period, _columns_and_index_levels(data)))
+
+
+def has_timezones(data):
+    """
+    Whether any column or index level has a timezone, which :meth:`dtale.utils.format_data` removes.
+
+    :param data: data which is being loaded
+    """
+    return any(
+        getattr(values.dtype, "tz", None) is not None
+        for values in _columns_and_index_levels(data)
     )
 
 

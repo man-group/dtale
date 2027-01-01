@@ -85,6 +85,48 @@ def period_code(has_periods):
     )
 
 
+def timezone_code(has_timezones):
+    """
+    Code which removes timezones, as :meth:`dtale.utils.format_data` does.
+
+    :param has_timezones: whether the data which was loaded had timezones
+    :type has_timezones: bool
+    """
+    if not has_timezones:
+        return ""
+    return (
+        "# remove timezone information\n"
+        "for col in df.columns:\n"
+        "\tif getattr(df[col].dtype, 'tz', None) is not None and df[col].notnull().any():\n"
+        "\t\tdf[col] = df[col].dt.tz_localize(None)\n"
+    )
+
+
+# the conversions of column values done while loading data & the settings recording that they were needed
+CONVERSIONS = [("has_periods", period_code), ("has_timezones", timezone_code)]
+
+
+def conversion_settings(settings):
+    """The settings which have to be kept for data derived from data with these settings."""
+    return {key: (settings or {}).get(key) for key, _ in CONVERSIONS}
+
+
+def conversion_code(settings, existing_code=""):
+    """
+    :param settings: settings of the data
+    :type settings: dict
+    :param existing_code: code which already runs, conversions which are part of it are left out
+    :type existing_code: str, optional
+    :return: code for the conversions needed by the data
+    :rtype: str
+    """
+    return "".join(
+        code((settings or {}).get(key))
+        for key, code in CONVERSIONS
+        if code(True) not in existing_code
+    )
+
+
 def build_code_export(data_id, imports="import pandas as pd\n\n", query=None):
     """
     Helper function for building a string representing the code that was run to get the data you are viewing to that
@@ -133,18 +175,14 @@ def build_code_export(data_id, imports="import pandas as pd\n\n", query=None):
         "\tdf = df.to_frame(index=False)\n\n"
         "{index_code}"
         "df.columns = [str(c) for c in df.columns]  # update columns to strings in case they are numbers\n"
-        "{period_code}"
+        "{conversion_code}"
     ).format(
         imports=imports,
         xarray_setup=xarray_setup,
         startup=startup_code,
         index_code=_index_code(settings.get("drop_index")),
-        period_code=(
-            # the code which derived this data may already have converted them
-            ""
-            if period_code(True) in startup_code
-            else period_code(settings.get("has_periods"))
-        ),
+        # the code which derived this data may already have converted them
+        conversion_code=conversion_code(settings, startup_code),
     )
     final_history = [startup_str] + history
     final_query = query
