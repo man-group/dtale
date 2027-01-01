@@ -259,6 +259,14 @@ describe('popup code previews', () => {
     expect((type_conversion as any)({ col: 'flags', to: 'bool', applyAllType: false, from: 'string' })).toStrictEqual(
       "df['flags'].astype('bool')",
     );
+    const integerCode = type_conversion({ col: 'ids', to: 'int', applyAllType: false, from: 'string' });
+    expect(integerCode).toEqual(
+      expect.arrayContaining([
+        'from decimal import Decimal',
+        '\tnumber = Decimal(str(value))',
+        "\tstr_data = s.map(_decimal_text_to_int64).astype('int64')",
+      ]),
+    );
     expect(
       (type_conversion as any)({
         col: 'i',
