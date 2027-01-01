@@ -453,3 +453,16 @@ def test_json_timestamps(tz, monkeypatch):
 def test_format_data_series(series, columns, inplace):
     result, _ = utils.format_data(series.copy(), inplace=inplace)
     assert list(result.columns) == columns
+
+
+@pytest.mark.unit
+def test_dict_merge_does_not_alias_an_input():
+    source = {"a": 1}
+    for result in (
+        utils.dict_merge(source, None),
+        utils.dict_merge({}, source),
+        utils.dict_merge(None, None, source, {}),
+    ):
+        result["a"] = 2
+        assert source == {"a": 1}
+    assert utils.dict_merge(None, source, {"a": 3}, {"b": 4}) == {"a": 3, "b": 4}
