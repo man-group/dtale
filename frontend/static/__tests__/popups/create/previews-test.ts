@@ -295,6 +295,14 @@ describe('popup code previews', () => {
     ).toStrictEqual("df['d'].dt.strftime('%Y%m%d').astype(int)");
     expect(
       (type_conversion as any)({ col: 'd', to: 'int', applyAllType: false, from: 'datetime64[ns]', unit: 'ms' }),
+    ).toStrictEqual([
+      "s = df['d']",
+      "epoch = pd.Timestamp(0, tz='UTC').tz_convert(s.dt.tz)",
+      '(s - epoch) // pd.Timedelta(milliseconds=1)',
+    ]);
+    // the popup requires a unit, without one the back end still returns seconds
+    expect(
+      (type_conversion as any)({ col: 'd', to: 'int', applyAllType: false, from: 'datetime64[ns]' }),
     ).toStrictEqual(['import time', "df['d'].apply(lambda x: time.mktime(x.timetuple())).astype(int)"]);
     expect(
       (type_conversion as any)({ col: 'd', to: 'str', applyAllType: false, from: 'datetime64[ns]', fmt: '%d/%m/%Y' }),

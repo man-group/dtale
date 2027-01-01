@@ -81,6 +81,13 @@ const buildDateCode = (col: string, to: string, fmt?: string, unit?: string): Cr
     if (unit === 'YYYYMMDD') {
       return `${s(col)}.dt.strftime('%Y%m%d').astype(int)`;
     }
+    if (unit === 'ms') {
+      return [
+        `s = ${s(col)}`,
+        "epoch = pd.Timestamp(0, tz='UTC').tz_convert(s.dt.tz)",
+        '(s - epoch) // pd.Timedelta(milliseconds=1)',
+      ];
+    }
     return ['import time', `${s(col)}.apply(lambda x: time.mktime(x.timetuple())).astype(int)`];
   }
   return `${s(col)}.dt.strftime(${pyStr(fmt || '%Y%m%d')})`;
