@@ -1,6 +1,7 @@
 import pandas as pd
 
 import dtale.global_state as global_state
+from dtale.code_export import period_code
 from dtale.pandas_util import check_pandas_version
 from dtale.query import run_query
 from dtale.utils import dict_merge, grid_columns, grid_formatter, triple_quote
@@ -43,12 +44,24 @@ class DuplicateCheck(object):
         from dtale.views import startup
 
         data = global_state.get_data(self.data_id)
+        # the exported code starts from the data of this instance
+        source_has_periods = (global_state.get_settings(self.data_id) or {}).get(
+            "has_periods"
+        )
         try:
             df, code = self.checker.remove(data)
             instance = startup(data=df, **self.checker.startup_kwargs)
             curr_settings = global_state.get_settings(instance._data_id)
             global_state.set_settings(
-                instance._data_id, dict_merge(curr_settings, dict(startup_code=code))
+                instance._data_id,
+                dict_merge(
+                    curr_settings,
+                    # periods have to be converted before duplicates are looked for
+                    dict(
+                        startup_code=period_code(source_has_periods) + code,
+                        has_periods=source_has_periods,
+                    ),
+                ),
             )
             return instance._data_id
         except NoDuplicatesException:

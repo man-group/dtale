@@ -4858,3 +4858,122 @@ def test_code_export_matches_index_handling(data, drop_index):
         check_index_type=False,
         check_like=True,  # the grid moves locked index columns to the front
     )
+
+
+def period_column(values, freq="M"):
+    return pd.Series([pd.Period(v, freq=freq) if v else pd.NaT for v in values])
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "data",
+    [
+        pd.DataFrame({"p": pd.period_range("2024-01", periods=3, freq="M")}),
+        pd.DataFrame({"p": period_column(["2024-01", None, "2024-03"])}),
+        pd.DataFrame(
+            {"p": period_column(["2024-01", "2024-02", "2024-03"]).astype(object)}
+        ),
+        pd.DataFrame(
+            {"a": [1, 2, 3]},
+            index=pd.period_range("2024-01", periods=3, freq="M", name="p"),
+        ),
+        period_column(["2024-01", "2024-02", "2024-03"]).rename("p"),
+        pd.DataFrame({"p": period_column([None, None, None])}),
+    ],
+)
+def test_code_export_converts_periods(data):
+    from dtale.code_export import build_code_export
+    from dtale.column_filters import DateFilter
+    from dtale.query import run_query
+    from dtale.views import startup
+
+    global_state.clear_store()
+    data_id = startup(data=data.copy(), ignore_duplicate=True)._data_id
+    scope = {"df": data.copy()}
+    exec("\n".join(build_code_export(data_id)), scope)
+    grid = global_state.get_data(data_id)
+    pd.testing.assert_frame_equal(
+        scope["df"], grid, check_index_type=False, check_like=True
+    )
+
+    if grid["p"].isnull().all():
+        return
+    # a filter on the dates finds the same rows
+    cfg = dict(type="date", start="20240201", end="20240301")
+    fltr = DateFilter("p", "D", cfg).build_filter()
+    global_state.set_settings(
+        data_id,
+        dict(global_state.get_settings(data_id), columnFilters={"p": fltr}),
+    )
+    scope = {"df": data.copy()}
+    exec("\n".join(build_code_export(data_id)), scope)
+    assert list(scope["df"]["p"]) == list(run_query(grid, fltr["query"])["p"])
+
+
+@pytest.mark.unit
+def test_code_export_without_periods():
+    from dtale.code_export import build_code_export
+    from dtale.views import startup
+
+    global_state.clear_store()
+    data_id = startup(
+        data=pd.DataFrame({"a": ["x", None]}), ignore_duplicate=True
+    )._data_id
+    assert "periods" not in "\n".join(build_code_export(data_id))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "url,params",
+    [
+        (
+            "/dtale/duplicates/{}",
+            dict(type="rows", action="execute", cfg='{"keep":"first","subset":["a"]}'),
+        ),
+        (
+            "/dtale/reshape/{}",
+            dict(
+                output="new",
+                type="transpose",
+                cfg='{"index":["b"],"columns":["a"]}',
+            ),
+        ),
+    ]
+    + [
+        ("/dtale/reshape/{}", dict(output="new", type=shape_type, cfg=cfg))
+        for shape_type, cfg in [
+            ("transpose", '{"index":["p"],"columns":["a"]}'),
+            ("resample", '{"index":"p","columns":["a"],"freq":"M","agg":"sum"}'),
+            ("pivot", '{"index":["b"],"columns":["p"],"values":["a"],"aggfunc":"sum"}'),
+            (
+                "aggregate",
+                '{"index":["p"],"agg":{"type":"func","func":"sum","cols":["a"]}}',
+            ),
+        ]
+    ],
+)
+def test_code_export_converts_periods_of_derived_data(url, params):
+    from dtale.code_export import build_code_export
+    from dtale.views import startup
+
+    data = pd.DataFrame(
+        {
+            "a": [1, 1, 2],
+            "b": ["x", "y", "z"],
+            "p": pd.period_range("2024-01", periods=3, freq="M"),
+        }
+    )
+    global_state.clear_store()
+    data_id = startup(data=data.copy(), ignore_duplicate=True)._data_id
+    with app.test_client() as c:
+        response = c.get(url.format(data_id), query_string=params).get_json()
+    assert "error" not in response, response.get("error")
+    new_id = response.get("results", response.get("data_id"))
+    scope = {"df": data.copy()}
+    exec("\n".join(build_code_export(new_id)), scope)
+    pd.testing.assert_frame_equal(
+        scope["df"],
+        global_state.get_data(new_id),
+        check_index_type=False,
+        check_like=True,
+    )
