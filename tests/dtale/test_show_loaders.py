@@ -56,16 +56,14 @@ def test_show_excel(unittest):
     if PY3 and check_pandas_version("0.25.0"):
         with mock.patch("dtale.cli.loaders.excel_loader.show", mock_show):
             dtale.show_excel(path=excel_path)
-            mock_show.call_args[1]["data_loader"]()
-            mock_show.reset_mock()
+            first = mock_show.call_args[1]["data_loader"]()
+            dtale.show_excel(path=excel_path, sheet="Worksheet")
+            selected = mock_show.call_args[1]["data_loader"]()
+            assert selected.equals(first)
 
-            with pytest.raises(Exception) as e:
-                dtale.show_excel(path=excel_path, sheet="Worksheet")
-                mock_show.reset_mock()
-                assert (
-                    str(e)
-                    == "Excel file loaded but there was no sheet named 'Worksheet'."
-                )
+            dtale.show_excel(path=excel_path, sheet="Missing")
+            with pytest.raises((ValueError, KeyError)):
+                mock_show.call_args[1]["data_loader"]()
 
     with ExitStack() as stack:
         stack.enter_context(
@@ -83,7 +81,7 @@ def test_show_excel(unittest):
         mock_read_excel = stack.enter_context(
             mock.patch(
                 "pandas.read_excel",
-                mock.Mock(return_value={"blah": pd.DataFrame([1, 2, 3, 4])}),
+                mock.Mock(return_value=pd.DataFrame([1, 2, 3, 4])),
             )
         )
         dtale.show_excel(path="http://test-excel.xlsx", sheet="blah")

@@ -43,14 +43,8 @@ def load_file(sheet_name=None, **kwargs):
 def loader_func(**kwargs):
     sheet_name = kwargs.pop("sheet", None)
     dfs = load_file(sheet_name=sheet_name, **kwargs)
-    if sheet_name:
-        if sheet_name not in dfs:
-            raise Exception(
-                "Excel file loaded but there was no sheet named '{}'.".format(
-                    sheet_name
-                )
-            )
-        return dfs[sheet_name]
+    if sheet_name is not None:
+        return dfs
     # this is required because there is no support for loading multiple datasets at once from the CLI
     # I can add this later...
     return dfs[list(dfs.keys())[0]]
