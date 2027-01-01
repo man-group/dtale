@@ -808,17 +808,11 @@ def dict_merge(d1, d2, *args):
     :rtype: dict
     """
 
-    def _dict_merge(d11, d12):
-        if not d11:
-            return d12 or {}
-        elif not d12:
-            return d11 or {}
-        return dict(list(d11.items()) + list(d12.items()))
-
-    ret = _dict_merge(d1, d2)
-    for d in args:
-        ret = _dict_merge(ret, d)
-    return ret
+    result = {}
+    for mapping in (d1, d2) + args:
+        if mapping:
+            result.update(mapping)
+    return result
 
 
 def flatten_lists(lists):
