@@ -39,11 +39,17 @@ class ColumnFilterSecurity(object):
     """Validation helpers to guard against code injection via DataFrame.query()."""
 
     @staticmethod
-    def validate_string_value(val):
-        """Validate a string value used in filter queries."""
+    def validate_string_value(val, quoted=False):
+        """
+        Validate a string value used in filter queries.
+
+        :param quoted: whether the query contains the value as a quoted string, where the "@" of an email address
+                       can't refer to a local variable
+        """
         if not isinstance(val, string_types):
             val = str(val)
-        if _DANGEROUS_PATTERNS.search(val):
+        checked_val = re.sub(r"(?<=\w)@(?=\w)", " ", val) if quoted else val
+        if _DANGEROUS_PATTERNS.search(checked_val):
             raise ValueError(
                 "Filter value contains potentially unsafe content: {}".format(repr(val))
             )
@@ -278,9 +284,11 @@ class StringFilter(MissingOrPopulatedFilter):
         # Validate inputs
         ColumnFilterSecurity.validate_operand(operand, {"=", "ne"})
         if raw is not None:
-            ColumnFilterSecurity.validate_string_value(raw)
+            ColumnFilterSecurity.validate_string_value(raw, quoted=action != "length")
         for v in state:
-            ColumnFilterSecurity.validate_string_value(v)
+            ColumnFilterSecurity.validate_string_value(
+                v, quoted=self.classification == "S"
+            )
 
         fltr = dict(
             value=state,
