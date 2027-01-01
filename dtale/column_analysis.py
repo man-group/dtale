@@ -77,6 +77,15 @@ def build_kde(s, hist_labels, selected_col):
         return None, []
 
 
+def timestamp_code(series):
+    """Code which does the same to a series of dates as :meth:`dtale.utils.json_timestamps`."""
+    return (
+        "{}.apply(\n"
+        "\tlambda x: int((time.mktime(x.timetuple()) + (x.microsecond / 1000000.0)) * 1000)\n"
+        ")"
+    ).format(series)
+
+
 class ColumnAnalysis(object):
     def __init__(self, data_id, req):
         self.data_id = data_id
@@ -226,19 +235,18 @@ class HistogramAnalysis(object):
         pp = pprint.PrettyPrinter(indent=4)
 
         code = [
-            "s = df[~pd.isnull(df['{col}'])][['{col}'{target}]]".format(
+            "s = df[~pd.isnull(df['{col}'])][['{col}'{target}]]{copy}".format(
                 col=parent.selected_col,
                 target=",'{}'".format(self.target) if self.target else "",
+                copy=".copy()" if self.target or parent.classifier == "D" else "",
             )
         ]
         if parent.classifier == "D":
             code.append(
-                (
-                    "\nimport time\n\n"
-                    "s.loc[:, '{col}'] = s['{col}'].apply(\n"
-                    "\tlambda x: int((time.mktime(x.timetuple()) + (old_div(x.microsecond, 1000000.0))) * 1000\n"
-                    ")"
-                ).format(col=parent.selected_col)
+                "\nimport time\n\ns['{col}'] = {timestamps}".format(
+                    col=parent.selected_col,
+                    timestamps=timestamp_code("s['{}']".format(parent.selected_col)),
+                )
             )
         if self.target is None:
             hist_kwargs = (
@@ -299,11 +307,12 @@ class HistogramAnalysis(object):
                 (
                     "bin_vals = pd.cut(s['{col}'], bins={bins})\n"
                     "labels = [str(c) for c in bin_vals.dtype.categories]\n"
-                    "s.loc[:, 'bin'] = bin_vals.astype('str')\n"
+                    "s['bin'] = bin_vals.astype('str')\n"
+                    "charts = []\n"
                     "for target, target_data in s[['{target}', 'bin']].groupby('{target}'):\n"
                     "\ttarget_counts = target_data['bin'].value_counts()\n"
                     "\ttarget_counts = [int(tc) for tc in target_counts.reindex(labels, fill_value=0).values]\n"
-                    "\tcharts.append(go.Bar(x=labels, y=target_counts, name=target))"
+                    "\tcharts.append(go.Bar(x=labels, y=target_counts, name=str(target)))"
                 ).format(col=parent.selected_col, bins=self.bins, target=self.target)
             )
         code.append(
@@ -662,14 +671,7 @@ class QQAnalysis(object):
             "s = df[~pd.isnull(df['{col}'])]['{col}']".format(col=parent.selected_col)
         ]
         if parent.classifier == "D":
-            code.append(
-                (
-                    "\nimport time\n\n"
-                    "s = s['{col}'].apply(\n"
-                    "\tlambda x: int((time.mktime(x.timetuple()) + (old_div(x.microsecond, 1000000.0))) * 1000\n"
-                    ")"
-                ).format(col=parent.selected_col)
-            )
+            code.append("\nimport time\n\ns = {}".format(timestamp_code("s")))
         code += [
             "\nimport scipy.stats as sts\nimport plotly.express as px\n",
             'qq_x, qq_y = sts.probplot(s, dist="norm", fit=False)',
