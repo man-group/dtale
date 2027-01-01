@@ -121,7 +121,8 @@ def test_show_json():
 
             class MockRequest(object):
                 def __init__(self):
-                    self.text = json_txt.encode() if PY3 else json_txt
+                    self.text = json_txt
+                    self.content = json_txt.encode("utf-8")
 
                     self.status_code = 200
 
@@ -140,7 +141,8 @@ def test_show_json():
             mock_show.call_args[1]["data_loader"]()
             mock_show.reset_mock()
             dtale.show_json(path="http://test-json")
-            mock_show.call_args[1]["data_loader"]()
+            df = mock_show.call_args[1]["data_loader"]()
+            assert df.equals(pd.read_json(json_path))
             mock_show.reset_mock()
 
 
