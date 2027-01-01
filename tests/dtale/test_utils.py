@@ -372,6 +372,17 @@ def test_format_data_period_column():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("dtype", ["period[M]", "object"])
+def test_format_data_period_column_with_missing_value(dtype):
+    periods = pd.Series([pd.Period("2024-02", freq="M"), pd.NaT], dtype=dtype)
+    result, _ = utils.format_data(pd.DataFrame({"month": periods}))
+
+    assert result["month"].dtype.kind == "M"
+    assert result["month"].iloc[0] == pd.Timestamp("2024-02-01")
+    assert pd.isna(result["month"].iloc[1])
+
+
+@pytest.mark.unit
 def test_format_data_timezone_column():
     """Test format_data with timezone-aware datetime column (covers utils.py lines 914-916)."""
     dates = pd.date_range("2020-01-01", periods=3, freq="D", tz="US/Eastern")

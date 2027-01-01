@@ -1015,7 +1015,9 @@ def format_data(data, inplace=False, drop_index=False):
         elif dtype.startswith("period") and not all_null:
             # convert any pandas period_range columns to timestamps
             pandas_util.assign_col_data(
-                data, col, data[col].apply(lambda x: x.to_timestamp())
+                data,
+                col,
+                data[col].apply(lambda x: x.to_timestamp() if pd.notna(x) else pd.NaT),
             )
         elif dtype.startswith("datetime") and not all_null:
             # remove timezone information for filtering purposes
