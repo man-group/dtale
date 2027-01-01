@@ -201,8 +201,39 @@ def test_from_date():
 
     cfg = {"col": "date", "to": "int", "from": "datetime64", "unit": "ms"}
     builder = ColumnBuilder(data_id, column_type, "Col{}".format(++i), cfg)
+    verify_builder(builder, lambda col: col.values[0] == 1577836800000)
+
+    cfg = {"col": "date", "to": "int", "from": "datetime64"}
+    builder = ColumnBuilder(data_id, column_type, "Col{}".format(++i), cfg)
     expected = int(time.mktime(df.loc[0, "date"].timetuple()))
     verify_builder(builder, lambda col: col.values[0] == expected)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("tz", [None, "Asia/Kolkata"])
+@pytest.mark.parametrize("missing", [False, True])
+def test_date_to_milliseconds_and_back(tz, missing):
+    dates = ["2024-01-01 12:34:56.789", "1969-12-31 23:59:59.999"]
+    dates = pd.Series(pd.to_datetime(dates + [None] * missing))
+    if tz:
+        dates = dates.dt.tz_localize(tz)
+    df = pd.DataFrame({"date": dates})
+    build_data_inst({"1": df})
+    cfg = {"col": "date", "to": "int", "from": "datetime64", "unit": "ms"}
+    builder = ColumnBuilder("1", "type_conversion", "ms", cfg)
+    df.loc[:, "ms"] = builder.build_column()
+    exported = {"df": df[["date"]].copy(), "pd": pd}
+    exec(builder.build_code(), exported)
+    pd.testing.assert_series_equal(exported["df"]["ms"], df["ms"])
+    if not missing:
+        assert df["ms"].dtype == "int64"
+    if tz is None:
+        assert df["ms"][1] == -1
+    # older versions of pandas aren't exact for the floats of a column with missing values
+    result = pd.to_datetime(df["ms"], unit="ms", utc=True).dt.round("ms")
+    expected = dates.dt.tz_convert("UTC") if tz else dates.dt.tz_localize("UTC")
+    assert (result.isnull() == expected.isnull()).all()
+    assert (result == expected)[:2].all()
 
 
 @pytest.mark.unit
