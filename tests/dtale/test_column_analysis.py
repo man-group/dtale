@@ -310,6 +310,60 @@ def test_get_column_analysis_word_value_count(unittest):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("param", ["cleaners", "cleaner"])
+def test_value_counts_with_cleaners(param):
+    import dtale.views as views
+
+    df = pd.DataFrame(
+        dict(a=["foo_bar", "foo bar", "foo bar!", "baz", None], b=[1, 2, 3, 4, 5])
+    )
+    with app.test_client() as c:
+        build_data_inst({c.port: df})
+        build_dtypes({c.port: views.build_dtypes_state(df)})
+        build_settings({c.port: {}})
+
+        def load(**params):
+            params = dict(
+                {"col": "a", param: "underscore_to_space,drop_punctuation"}, **params
+            )
+            response = c.get(
+                "/dtale/column-analysis/{}".format(c.port), query_string=params
+            ).get_json()
+            assert "error" not in response
+            scope = dict(df=df.copy())
+            exec(response["code"], scope)
+            return response, scope
+
+        response, _ = load(type="value_counts")
+        assert response["labels"] == ["foo bar", "baz"]
+        assert response["data"] == [3, 1]
+
+        response, _ = load(type="word_value_counts")
+        assert response["labels"] == ["bar", "foo", "baz"]
+        assert response["data"] == [3, 3, 1]
+
+        response, _ = load(type="frequency")
+        assert response["data"]["a"] == ["foo bar", "Missing", "baz"]
+
+        # the ordinal is aggregated for the cleaned values
+        for agg, expected in [("sum", [4, 6]), ("pctsum", [0.4, 0.6])]:
+            response, scope = load(type="value_counts", ordinalCol="b", ordinalAgg=agg)
+            assert response["labels"] == ["baz", "foo bar"]
+            assert response["ordinal"] == expected
+            assert scope["chart"]["ordinal"].tolist() == expected
+
+        response, scope = load(
+            type="word_value_counts", ordinalCol="b", ordinalAgg="max"
+        )
+        assert dict(zip(response["labels"], response["ordinal"])) == {
+            "foo": 3,
+            "bar": 3,
+            "baz": 4,
+        }
+        assert scope["chart"]["ordinal"].tolist() == response["ordinal"]
+
+
+@pytest.mark.unit
 def test_get_column_analysis_kde():
     import dtale.views as views
 

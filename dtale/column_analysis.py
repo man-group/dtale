@@ -44,13 +44,18 @@ def handle_top(df, top):
     return df, len(df), []
 
 
-def pctsum_updates(df, group, ret_col, data_name="df"):
+def pctsum_updates(df, group, ret_col, data_name="df", group_code=None):
     grp_sums = df.groupby(group)[[ret_col]].sum()
     code = (
-        "ordinal_data = {data}.groupby('{col}')[['{ret_col}']].sum()\n"
+        "ordinal_data = {data}.groupby({col})[['{ret_col}']].sum()\n"
         "ordinal_data = ordinal_data / ordinal_data.sum()"
-    ).format(data=data_name, col=group, ret_col=ret_col)
+    ).format(data=data_name, col=group_code or "'{}'".format(group), ret_col=ret_col)
     return grp_sums / grp_sums.sum(), [code]
+
+
+def load_cleaners(req):
+    # the front-end sends "cleaners"
+    return get_str_arg(req, "cleaners") or get_str_arg(req, "cleaner")
 
 
 def handle_cleaners(s, cleaners):
@@ -412,22 +417,26 @@ class ValueCountAnalysis(object):
         self.top = get_int_arg(req, "top")
         self.ordinal_col = get_str_arg(req, "ordinalCol")
         self.ordinal_agg = get_str_arg(req, "ordinalAgg", "sum")
-        self.cleaners = get_str_arg(req, "cleaner")
+        self.cleaners = load_cleaners(req)
 
     def build_hist(self, s, code):
         return build_hist(s, code)
 
-    def setup_ordinal_data(self, parent):
+    def setup_ordinal_data(self, parent, s):
+        # cleaners change the labels, so the groups have to be built from the cleaned values
+        group_code = "s" if self.cleaners else "'{}'".format(parent.selected_col)
         if self.ordinal_agg == "pctsum":
-            return pctsum_updates(parent.data, parent.selected_col, self.ordinal_col)
+            return pctsum_updates(
+                parent.data, s, self.ordinal_col, group_code=group_code
+            )
 
         ordinal_data = pandas_util.run_agg(
-            parent.data.groupby(parent.selected_col)[[self.ordinal_col]],
+            parent.data.groupby(s)[[self.ordinal_col]],
             self.ordinal_agg,
         )
         ordinal_code = [
-            "ordinal_data = df.groupby('{col}')[['{ordinal}']]{agg}".format(
-                col=parent.selected_col,
+            "ordinal_data = df.groupby({group})[['{ordinal}']]{agg}".format(
+                group=group_code,
                 ordinal=self.ordinal_col,
                 agg=pandas_util.run_agg_code(self.ordinal_agg),
             )
@@ -462,7 +471,7 @@ class ValueCountAnalysis(object):
         hist = self.build_hist(s, code)
 
         if self.ordinal_col is not None:
-            ordinal_data, ordinal_code = self.setup_ordinal_data(parent)
+            ordinal_data, ordinal_code = self.setup_ordinal_data(parent, s)
             code += ordinal_code
             hist["ordinal"] = ordinal_data
             hist.index.name = "labels"
@@ -522,8 +531,8 @@ class WordValueCountAnalysis(ValueCountAnalysis):
         df["percent"] = (df["data"] / df["data"].sum()) * 100
         return df
 
-    def setup_ordinal_data(self, parent):
-        expanded_words = parent.data[parent.selected_col].str.split(expand=True).stack()
+    def setup_ordinal_data(self, parent, s):
+        expanded_words = s.str.split(expand=True).stack()
         expanded_words.name = "label"
         expanded_words = expanded_words.reset_index()[["level_0", "label"]]
         expanded_words.columns = ["index", "label"]
@@ -536,7 +545,7 @@ class WordValueCountAnalysis(ValueCountAnalysis):
         )
         expanded_word_code = [
             (
-                "ordinal_data = df['{col}'].str.split(expand=True).stack()\n"
+                "ordinal_data = s.str.split(expand=True).stack()\n"
                 "ordinal_data.name = 'label'\n"
                 "ordinal_data = ordinal_data.reset_index()[['level_0', 'label']]\n"
                 "ordinal_data.columns = ['index', 'label']\n"
@@ -547,7 +556,7 @@ class WordValueCountAnalysis(ValueCountAnalysis):
                 "\tleft_index=True,\n"
                 "\tright_index=True,\n"
                 ")"
-            ).format(col=parent.selected_col, ordinal=self.ordinal_col)
+            ).format(ordinal=self.ordinal_col)
         ]
         if self.ordinal_agg == "pctsum":
             ordinal_data, ordinal_code = pctsum_updates(
@@ -692,7 +701,7 @@ class FrequencyAnalysis(object):
             self.split_cols = self.split_cols.split(",")
         else:
             self.split_cols = []
-        self.cleaners = get_str_arg(req, "cleaner")
+        self.cleaners = load_cleaners(req)
 
     def build(self, parent):
         code = []
