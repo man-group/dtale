@@ -46,7 +46,7 @@ export const buildRandomCode = (cfg: RandomConfigs): CreateColumnCodeSnippet => 
         return [
           `dates = pd.date_range('${start}', '${end}'${freq}).to_list()`,
           'pd.Series(',
-          '\t[dates[i] for i in np.random.randint(0, len(dates) - 1, size=len(df))],',
+          '\t[dates[i] for i in np.random.randint(0, len(dates), size=len(df))],',
           '\tindex=df.index',
           ')',
         ];

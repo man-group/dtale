@@ -393,8 +393,7 @@ class RandomColumnBuilder(object):
             else:
                 dates = pd.date_range(start, end, freq="B" if business_days else "D")
                 dates = [
-                    dates[i]
-                    for i in np.random.randint(0, len(dates) - 1, size=len(data))
+                    dates[i] for i in np.random.randint(0, len(dates), size=len(data))
                 ]
             return pd.Series(dates, index=data.index, name=self.name)
         if "bool" == rand_type:
@@ -468,7 +467,7 @@ class RandomColumnBuilder(object):
                 code = (
                     "\nimport numpy as np\n\n"
                     "dates = pd.date_range('{start}', '{end}'{freq})\n"
-                    "dates = [dates[i] for i in np.random.randint(0, len(dates) - 1, size=len(df))]\n"
+                    "dates = [dates[i] for i in np.random.randint(0, len(dates), size=len(df))]\n"
                     "df.loc[:, '{name}'] = pd.Series(dates, index=df.index)"
                 ).format(
                     name=self.name,

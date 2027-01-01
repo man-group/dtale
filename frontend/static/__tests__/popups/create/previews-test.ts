@@ -110,7 +110,7 @@ describe('popup code previews', () => {
     ).toStrictEqual([
       "dates = pd.date_range('20260101', '20260201').to_list()",
       'pd.Series(',
-      '\t[dates[i] for i in np.random.randint(0, len(dates) - 1, size=len(df))],',
+      '\t[dates[i] for i in np.random.randint(0, len(dates), size=len(df))],',
       '\tindex=df.index',
       ')',
     ]);
@@ -119,7 +119,7 @@ describe('popup code previews', () => {
     ).toStrictEqual([
       "dates = pd.date_range('20260101', '20260201', freq='B').to_list()",
       'pd.Series(',
-      '\t[dates[i] for i in np.random.randint(0, len(dates) - 1, size=len(df))],',
+      '\t[dates[i] for i in np.random.randint(0, len(dates), size=len(df))],',
       '\tindex=df.index',
       ')',
     ]);
@@ -138,7 +138,7 @@ describe('popup code previews', () => {
     expect((random as any)({ type: 'date', timestamps: false, businessDay: false })).toStrictEqual([
       "dates = pd.date_range('19000101', '21991231').to_list()",
       'pd.Series(',
-      '\t[dates[i] for i in np.random.randint(0, len(dates) - 1, size=len(df))],',
+      '\t[dates[i] for i in np.random.randint(0, len(dates), size=len(df))],',
       '\tindex=df.index',
       ')',
     ]);
