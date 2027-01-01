@@ -57,7 +57,7 @@ from dtale.dash_application.charts import (
     url_encode_func,
 )
 from dtale.data_reshapers import DataReshaper
-from dtale.code_export import build_code_export
+from dtale.code_export import build_code_export, period_code
 from dtale.query import (
     build_col_key,
     build_query,
@@ -82,6 +82,7 @@ from dtale.utils import (
     find_dtype,
     find_dtype_formatter,
     format_data,
+    has_periods,
     format_grid,
     get_bool_arg,
     get_dtypes,
@@ -1164,6 +1165,8 @@ def startup(
             global_state.set_dataset_dim(instance._data_id, {})
             return instance
 
+        # needed by the code export, "format_data" converts periods to timestamps
+        data_has_periods = has_periods(data)
         data, curr_index = format_data(data, inplace=inplace, drop_index=drop_index)
         # check to see if this dataframe has already been loaded to D-Tale
         if data_id is None and not ignore_duplicate and not global_state.is_arcticdb:
@@ -1208,6 +1211,8 @@ def startup(
         if drop_index:
             # needed by the code export
             base_settings["drop_index"] = True
+        if data_has_periods:
+            base_settings["has_periods"] = True
         base_predefined = predefined_filters.init_filters()
         if base_predefined:
             base_settings["predefinedFilters"] = base_predefined
@@ -2014,6 +2019,8 @@ def reshape_data(data_id):
     shape_type = get_str_arg(request, "type")
     cfg = json.loads(get_str_arg(request, "cfg"))
     builder = DataReshaper(data_id, shape_type, cfg)
+    # the exported code starts from the data of this instance
+    source_has_periods = (global_state.get_settings(data_id) or {}).get("has_periods")
     if output == "new":
         instance = startup(data=builder.reshape(), ignore_duplicate=True)
     else:
@@ -2023,7 +2030,14 @@ def reshape_data(data_id):
     curr_settings = global_state.get_settings(instance._data_id)
     global_state.set_settings(
         instance._data_id,
-        dict_merge(curr_settings, dict(startup_code=builder.build_code())),
+        dict_merge(
+            curr_settings,
+            # periods have to be converted before the data is reshaped
+            dict(
+                startup_code=period_code(source_has_periods) + builder.build_code(),
+                has_periods=source_has_periods,
+            ),
+        ),
     )
     return jsonify(success=True, data_id=instance._data_id)
 

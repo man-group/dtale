@@ -1,4 +1,5 @@
 import dtale.global_state as global_state
+from dtale.pandas_util import check_pandas_version
 
 from dtale.utils import make_list, triple_quote
 from dtale.query import build_query
@@ -64,6 +65,26 @@ def _index_code(drop_index):
     ).format(drop="drop=True" if drop_index else "")
 
 
+def period_code(has_periods):
+    """
+    Code which converts periods to timestamps, as :meth:`dtale.utils.format_data` does.
+
+    :param has_periods: whether the data which was loaded held periods
+    :type has_periods: bool
+    """
+    if not has_periods:
+        return ""
+    return (
+        "# convert periods to timestamps\n"
+        "for col in df.columns:\n"
+        "\tdtype = str(df[col].dtype)\n"
+        "\tif dtype == 'object':  # older versions of pandas can't infer the type of a period column\n"
+        "\t\tdtype = pd.api.types.infer_dtype(df[col], skipna=True)\n"
+        "\tif dtype.startswith('period') and df[col].notnull().any():\n"
+        "\t\tdf[col] = df[col].apply(lambda x: x.to_timestamp() if pd.notnull(x) else pd.NaT)\n"
+    )
+
+
 def build_code_export(data_id, imports="import pandas as pd\n\n", query=None):
     """
     Helper function for building a string representing the code that was run to get the data you are viewing to that
@@ -112,11 +133,18 @@ def build_code_export(data_id, imports="import pandas as pd\n\n", query=None):
         "\tdf = df.to_frame(index=False)\n\n"
         "{index_code}"
         "df.columns = [str(c) for c in df.columns]  # update columns to strings in case they are numbers\n"
+        "{period_code}"
     ).format(
         imports=imports,
         xarray_setup=xarray_setup,
         startup=startup_code,
         index_code=_index_code(settings.get("drop_index")),
+        period_code=(
+            # the code which derived this data may already have converted them
+            ""
+            if period_code(True) in startup_code
+            else period_code(settings.get("has_periods"))
+        ),
     )
     final_history = [startup_str] + history
     final_query = query
@@ -124,6 +152,9 @@ def build_code_export(data_id, imports="import pandas as pd\n\n", query=None):
         final_query = build_query(data_id, global_state.get_query(data_id))
 
     if final_query is not None and final_query != "":
+        if not check_pandas_version("0.25.0"):
+            # DataFrame.query does not support backticks, see run_query
+            final_query = final_query.replace("`", "")
         if len(ctxt_vars or {}):
             final_history.append(
                 (
