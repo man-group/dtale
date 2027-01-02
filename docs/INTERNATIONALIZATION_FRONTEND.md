@@ -12,7 +12,7 @@ yarn add react-i18next
 
 ### Build the i18 entrypoint
 
-This is from my file [i18n.ts](https://github.com/man-group/dtale/blob/master/static/i18n.js)
+This is from my file [i18n.ts](https://github.com/man-group/dtale/blob/master/frontend/static/i18n.ts)
 
 ```js
 import i18n from "i18next";
