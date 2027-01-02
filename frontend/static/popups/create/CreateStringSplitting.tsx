@@ -26,7 +26,9 @@ export const buildCode = (cfg: StringSplittingConfig): CreateColumnCodeSnippet =
   if (!cfg.col) {
     return undefined;
   }
-  return `df['${cfg.col}'].str.split(${pyStr(cfg.delimiter)}, expand=True)`;
+  // pandas reads a delimiter with more than one character as a regular expression
+  const regex = (cfg.delimiter?.length ?? 0) > 1 ? ', regex=False' : '';
+  return `df['${cfg.col}'].str.split(${pyStr(cfg.delimiter)}, expand=True${regex})`;
 };
 
 const CreateStringSplitting: React.FC<BaseCreateComponentProps & WithTranslation> = ({

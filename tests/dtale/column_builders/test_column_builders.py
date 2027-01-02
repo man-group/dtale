@@ -214,6 +214,25 @@ def test_splitting():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("delimiter", [",", "|", "||", "..", ", ", "\\n", "'"])
+def test_splitting_uses_the_delimiter_as_text(delimiter):
+    df = pd.DataFrame(dict(a=[delimiter.join(["x", "y", "z"]), "x", None]))
+    build_data_inst({"1": df})
+
+    builder = ColumnBuilder("1", "split", "s", {"col": "a", "delimiter": delimiter})
+    output = builder.build_column()
+    assert list(output.columns) == ["s_0", "s_1", "s_2"]
+    assert list(output.loc[0]) == ["x", "y", "z"]
+    assert output.loc[1, "s_0"] == "x"
+    assert output.loc[1:, "s_1":].isnull().all(axis=None)
+
+    # the exported code gives the same columns
+    scope = dict(df=df.copy(), pd=pd)
+    exec(builder.build_code(), scope)
+    pd.testing.assert_frame_equal(scope["df"][list(output.columns)], output)
+
+
+@pytest.mark.unit
 def test_string():
     df = pd.DataFrame(dict(a=[1], b=[2], c=["a"], d=[True]))
     data_id, column_type = "1", "string"
