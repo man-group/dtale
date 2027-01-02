@@ -15,7 +15,7 @@
 [![ReadTheDocs](https://readthedocs.org/projects/dtale/badge)](https://dtale.readthedocs.io)
 [![codecov](https://codecov.io/gh/man-group/dtale/branch/master/graph/badge.svg)](https://codecov.io/gh/man-group/dtale)
 [![Downloads](https://static.pepy.tech/badge/dtale)](https://pepy.tech/project/dtale)
-[![Open in VS Code](https://img.shields.io/badge/Visual_Studio_Code-0078D4?style=flat&logo=visual%20studio%20code&logoColor=white)](https://open.vscode.dev/man-group/dtale)
+[![Open in VS Code](https://img.shields.io/badge/Visual_Studio_Code-0078D4?style=flat&logo=visual%20studio%20code&logoColor=white)](https://vscode.dev/github/man-group/dtale)
 
 ## What is it?
 
@@ -844,7 +844,7 @@ I am pleased to announce that all CLI loaders will be available within notebooks
 - `dtale.show_arcticdb(uri='uri', library='library', symbol='symbol', start='20200101', end='20200101', use_store=True)`
 
 ### Using ArcticDB as your data store for D-Tale
-So one of the major drawbacks of using D-Tale is that it stores a copy of your dataframe in memory (unless you specify the `inplace=True` when calling `dtale.show`). One way around this is to switch your storage mechanism to ArcticDB. This will use ArcticDB's [QueryBuilder](https://docs.arcticdb.io/api/query_builder) to perform all data loading and filtering.  This will significantly drop your memory footprint, but it will remove a lot of the original D-Tale functionality:
+So one of the major drawbacks of using D-Tale is that it stores a copy of your dataframe in memory (unless you specify the `inplace=True` when calling `dtale.show`). One way around this is to switch your storage mechanism to ArcticDB. This will use ArcticDB's [QueryBuilder](https://docs.arcticdb.io/latest/api/processing/) to perform all data loading and filtering.  This will significantly drop your memory footprint, but it will remove a lot of the original D-Tale functionality:
 - Custom Filtering
 - Range filtering in Numeric Column Filters
 - Regex filtering on String Column Filters
@@ -1819,7 +1819,7 @@ $ npm run lint
 You can also lint individual JS files:
 
 ``` bash
-$ npm run lint-js-file -s -- static/dtale/DataViewer.jsx
+$ npm run lint -- static/dtale/DataViewer.tsx
 ```
 
 ### Formatting JS
