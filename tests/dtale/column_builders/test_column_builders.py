@@ -37,6 +37,40 @@ def test_random():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("exported", [False, True], ids=["builder", "code"])
+@pytest.mark.parametrize(
+    "start,end,business_days,expected",
+    [
+        ("2024-01-05", "2024-01-05", False, ["2024-01-05"]),
+        ("2024-01-05", "2024-01-06", False, ["2024-01-05", "2024-01-06"]),
+        ("2024-01-05", "2024-01-07", True, ["2024-01-05"]),
+    ],
+)
+def test_random_dates_include_last_eligible_day(
+    start, end, business_days, expected, exported
+):
+    df = pd.DataFrame({"x": range(128)}, index=range(100, 228))
+    build_data_inst({"1": df})
+    cfg = {"type": "date", "start": start, "end": end, "businessDay": business_days}
+    builder = ColumnBuilder("1", "random", "date_sample", cfg)
+
+    state = np.random.get_state()
+    try:
+        np.random.seed(42)
+        if exported:
+            scope = {"df": df.copy(), "pd": pd}
+            exec(builder.build_code(), scope)
+            result = scope["df"]["date_sample"]
+        else:
+            result = builder.build_column()
+    finally:
+        np.random.set_state(state)
+
+    assert result.index.equals(df.index)
+    assert set(result) == set(pd.to_datetime(expected))
+
+
+@pytest.mark.unit
 def test_transform():
     def _data():
         for i in range(100):
