@@ -84,6 +84,64 @@ def test_from_string():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("exported", [False, True], ids=["builder", "code"])
+def test_from_string_to_int_preserves_precision(exported):
+    df = pd.DataFrame(
+        {
+            "id": [
+                "9007199254740993",
+                "9007199254740992",
+                "-9007199254740993",
+                "1.5",
+                "-1.5",
+                "9.007199254740993e15",
+                "9223372036854775807",
+                "-9223372036854775808",
+            ]
+        },
+        index=range(10, 18),
+    )
+    build_data_inst({"1": df})
+    cfg = {"col": "id", "to": "int", "from": "str"}
+    builder = ColumnBuilder("1", "type_conversion", "result", cfg)
+    if exported:
+        scope = {"df": df.copy(), "pd": pd}
+        exec(builder.build_code(), scope)
+        result = scope["df"]["result"]
+    else:
+        result = builder.build_column()
+
+    expected = pd.Series(
+        [
+            9007199254740993,
+            9007199254740992,
+            -9007199254740993,
+            1,
+            -1,
+            9007199254740993,
+            9223372036854775807,
+            -9223372036854775808,
+        ],
+        index=df.index,
+        name="result",
+        dtype="int64",
+    )
+    pd.testing.assert_series_equal(result, expected)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "value", ["9223372036854775808", "-9223372036854775809", "1e100"]
+)
+def test_from_string_to_int_rejects_out_of_range_values(value):
+    build_data_inst({"1": pd.DataFrame({"id": [value]})})
+    cfg = {"col": "id", "to": "int", "from": "str"}
+    builder = ColumnBuilder("1", "type_conversion", "result", cfg)
+    with pytest.raises(ValueError, match="signed 64-bit integer"):
+        builder.build_column()
+
+
+@pytest.mark.unit
 def test_from_object():
     df = conversion_data()
     data_id, column_type = "1", "type_conversion"

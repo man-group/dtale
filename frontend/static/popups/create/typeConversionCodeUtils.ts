@@ -28,11 +28,19 @@ const buildStringCode = (col: string, to: string, fmt?: string): CreateColumnCod
     return `pd.to_datetime(${s(col)}${kwargs})`;
   } else if (to === 'int') {
     return [
+      'from decimal import Decimal',
+      '',
+      'def _decimal_text_to_int64(value):',
+      '\tnumber = Decimal(str(value))',
+      '\tif not number.is_finite() or not -(2**63) - 1 < number < 2**63:',
+      "\t\traise ValueError('Value does not fit in a signed 64-bit integer')",
+      '\treturn int(number)',
+      '',
       `s = ${s(col)}`,
       "if s.str.startswith('0x').any():",
       '\tstr_data = s.apply(lambda v: v if pd.isnull(v) else int(v, base=16))',
       'else:',
-      "\tstr_data = s.astype('float').astype('int')",
+      "\tstr_data = s.map(_decimal_text_to_int64).astype('int64')",
     ];
   } else if (to === 'float') {
     return [

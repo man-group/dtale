@@ -4,6 +4,7 @@ import six
 import string
 import time
 import unicodedata
+from decimal import Decimal
 
 import numpy as np
 import pandas as pd
@@ -504,6 +505,13 @@ class RandomColumnBuilder(object):
         ).format(low=low, high=high, name=self.name)
 
 
+def _decimal_text_to_int64(value):
+    number = Decimal(str(value))
+    if not number.is_finite() or not -(2**63) - 1 < number < 2**63:
+        raise ValueError("Value does not fit in a signed 64-bit integer")
+    return int(number)
+
+
 class TypeConversionColumnBuilder(object):
     def __init__(self, name, cfg):
         self.name = name
@@ -535,7 +543,9 @@ class TypeConversionColumnBuilder(object):
                         apply(s, str_hex_to_int), name=self.name, index=s.index
                     )
                 return pd.Series(
-                    s.astype("float").astype("int"), name=self.name, index=s.index
+                    s.map(_decimal_text_to_int64).astype("int64"),
+                    name=self.name,
+                    index=s.index,
                 )
             elif to_type == "float":
                 if s.str.startswith("0x").any():
@@ -657,13 +667,19 @@ class TypeConversionColumnBuilder(object):
                 )
             elif to_type == "int":
                 return (
+                    "from decimal import Decimal\n\n"
+                    "def _decimal_text_to_int64(value):\n"
+                    "\tnumber = Decimal(str(value))\n"
+                    "\tif not number.is_finite() or not -(2**63) - 1 < number < 2**63:\n"
+                    "\t\traise ValueError('Value does not fit in a signed 64-bit integer')\n"
+                    "\treturn int(number)\n\n"
                     "s = {s}\n"
                     "if s.str.startswith('0x').any():\n"
                     "\tdef str_hex_to_int(v):\n"
                     "\t\treturn v if pd.isnull(v) else int(v, base=16)\n"
                     "\tstr_data = s.apply(str_hex_to_int)\n"
                     "else:\n"
-                    "\tstr_data = s.astype('float').astype('int')\n"
+                    "\tstr_data = s.map(_decimal_text_to_int64).astype('int64')\n"
                     "df.loc[:, '{name}'] = pd.Series(str_data, name='{name}', index=s.index)"
                 ).format(s=s, name=self.name)
             elif to_type == "float":
