@@ -4979,3 +4979,99 @@ def test_code_export_converts_periods_of_derived_data(url, params):
         check_index_type=False,
         check_like=True,
     )
+
+
+def zoned(dates):
+    return pd.Series(pd.to_datetime(dates)).dt.tz_localize("US/Eastern")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "data",
+    [
+        pd.DataFrame({"d": zoned(["2024-01-15", "2024-02-15", "2024-03-01"])}),
+        pd.DataFrame({"d": zoned(["2024-01-15", None, "2024-03-01"])}),
+        pd.DataFrame(
+            {"a": [1, 2, 3]},
+            index=pd.date_range("2024-02-01", periods=3, tz="UTC", name="d"),
+        ),
+        zoned(["2024-01-15", "2024-02-15", "2024-03-01"]).rename("d"),
+        pd.DataFrame({"d": zoned([None, None, None])}),
+    ],
+)
+def test_code_export_removes_timezones(data):
+    from dtale.code_export import build_code_export
+    from dtale.column_filters import DateFilter
+    from dtale.query import run_query
+    from dtale.views import startup
+
+    global_state.clear_store()
+    data_id = startup(data=data.copy(), ignore_duplicate=True)._data_id
+    scope = {"df": data.copy()}
+    exec("\n".join(build_code_export(data_id)), scope)
+    grid = global_state.get_data(data_id)
+    pd.testing.assert_frame_equal(
+        scope["df"], grid, check_index_type=False, check_like=True
+    )
+
+    if grid["d"].isnull().all():
+        return
+    # a filter on the dates finds the same rows
+    cfg = dict(type="date", start="20240201", end="20240301")
+    fltr = DateFilter("d", "D", cfg).build_filter()
+    global_state.set_settings(
+        data_id,
+        dict(global_state.get_settings(data_id), columnFilters={"d": fltr}),
+    )
+    scope = {"df": data.copy()}
+    exec("\n".join(build_code_export(data_id)), scope)
+    assert list(scope["df"]["d"]) == list(run_query(grid, fltr["query"])["d"])
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "url,params",
+    [
+        (
+            "/dtale/duplicates/{}",
+            dict(type="rows", action="execute", cfg='{"keep":"first","subset":["a"]}'),
+        )
+    ]
+    + [
+        ("/dtale/reshape/{}", dict(output="new", type=shape_type, cfg=cfg))
+        for shape_type, cfg in [
+            ("transpose", '{"index":["d"],"columns":["a"]}'),
+            ("resample", '{"index":"d","columns":["a"],"freq":"D","agg":"sum"}'),
+            ("pivot", '{"index":["b"],"columns":["d"],"values":["a"],"aggfunc":"sum"}'),
+            (
+                "aggregate",
+                '{"index":["d"],"agg":{"type":"func","func":"sum","cols":["a"]}}',
+            ),
+        ]
+    ],
+)
+def test_code_export_removes_timezones_of_derived_data(url, params):
+    from dtale.code_export import build_code_export
+    from dtale.views import startup
+
+    data = pd.DataFrame(
+        {
+            "a": [1, 1, 2],
+            "b": ["x", "y", "z"],
+            "d": pd.date_range("2024-01-01", periods=3, tz="US/Eastern"),
+        }
+    )
+    global_state.clear_store()
+    data_id = startup(data=data.copy(), ignore_duplicate=True)._data_id
+    with app.test_client() as c:
+        response = c.get(url.format(data_id), query_string=params).get_json()
+    assert "error" not in response, response.get("error")
+    new_id = response.get("results", response.get("data_id"))
+    scope = {"df": data.copy()}
+    exec("\n".join(build_code_export(new_id)), scope)
+    pd.testing.assert_frame_equal(
+        scope["df"],
+        global_state.get_data(new_id),
+        check_index_type=False,
+        check_like=True,
+    )
